@@ -74,10 +74,11 @@ You can also click a word to jump to it, or scroll with two fingers and rest for
 | `Sources/Model` | Preferences, scripts, presets and stats |
 | `Sources/Input` | Global shortcuts, keyboards and controllers |
 
-Recognizers often change their mind about words they've just reported. So the matcher re-aligns the whole recent
-transcript with the script on every update, reusing the part that hasn't changed, and only moves forward unless you
-allow it to go back. When the next word doesn't match, it searches the upcoming text for your last few words, allowing
-for ones you added, changed or skipped.
+**When you go off script:** if you change, add or skip a few words, TelePrompter looks ahead in the script for the last
+few words you said and picks up from there.
+
+**When your Mac mishears you:** speech recognition often guesses a word, then corrects it a moment later. TelePrompter
+rechecks your place each time, so those corrections don't make the script jump backwards.
 
 Transcription uses Apple's `SpeechAnalyzer`, and falls back to `SFSpeechRecognizer` for other languages.
 
