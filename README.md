@@ -6,7 +6,9 @@
 
 **A teleprompter for Mac that listens, and keeps up with you.**
 
-macOS 26+ · Swift · SwiftUI & AppKit
+### [Download for Mac](https://github.com/LakshyaSingh/TelePrompter/releases/latest/download/TelePrompter.dmg)
+
+Free · macOS 26 or later · Apple silicon and Intel
 
 <img src="docs/prompter.png" width="620" alt="The prompter window: words already spoken are dimmed, upcoming words are bright">
 
@@ -31,22 +33,15 @@ reword a sentence, and it stays with you. It lives in the menu bar and floats ju
 
 ## Install
 
-There's no download yet, so you'll need to build it. You need macOS 26 or later, a recent version of Xcode (built with
-27.2), and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+1. **[Download TelePrompter.dmg](https://github.com/LakshyaSingh/TelePrompter/releases/latest/download/TelePrompter.dmg)**
+2. Open it and drag **TelePrompter** to **Applications**.
+3. Open TelePrompter. macOS will say it can't verify the app, so click **Done**.
+4. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to TelePrompter.
 
-```bash
-brew install xcodegen
-git clone https://github.com/LakshyaSingh/TelePrompter.git
-cd TelePrompter
-./Scripts/build.sh
-```
+You only do steps 3 and 4 once. The warning appears because the app isn't notarized by Apple.
 
-The script builds the app and installs it to `/Applications/TelePrompter.app`, replacing any copy already there.
-macOS asks for microphone and speech recognition access the first time you use Voice.
-
-> [!TIP]
-> If you have an Apple Development certificate, the script signs with it, and macOS remembers your permissions between
-> builds. Without one the app still works, but you may be asked again after each build.
+Needs macOS 26 or later, on Apple silicon or Intel. macOS asks for microphone and speech recognition access the first
+time you use Voice.
 
 ## Using it
 
@@ -85,8 +80,6 @@ allow it to go back. When the next word doesn't match, it searches the upcoming 
 for ones you added, changed or skipped.
 
 Transcription uses Apple's `SpeechAnalyzer`, and falls back to `SFSpeechRecognizer` for other languages.
-
-The Xcode project is generated from `project.yml`, and the icon from `Scripts/make_icon.py`.
 
 ## License
 
