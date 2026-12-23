@@ -1,0 +1,478 @@
+import SwiftUI
+import AppKit
+
+enum AppActions {
+    static func startFromClipboard() {
+        guard let s = NSPasteboard.general.string(forType: .string),
+              !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let a = NSAlert()
+            a.messageText = "Clipboard is empty"
+            a.informativeText = "Copy the text you want to read, then try again."
+            NSApp.activate(ignoringOtherApps: true)
+            a.runModal()
+            return
+        }
+        start(text: s)
+    }
+
+    static func start(text: String) {
+        let script = ScriptLibrary.shared.add(text: text)
+        launch(script)
+    }
+
+    static func launch(_ script: Script) {
+        StatusController.shared.closePopover()
+        PrompterWindowController.shared.open(script: script)
+    }
+
+    static func copy(_ script: Script) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(script.text, forType: .string)
+    }
+
+    static func openSettings(page: SettingsPage? = nil) {
+        StatusController.shared.closePopover()
+        SettingsWindowController.shared.show(page: page)
+    }
+
+    static func relativeDate(_ d: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f.localizedString(for: d, relativeTo: Date())
+    }
+}
+
+struct MenuBarView: View {
+    @ObservedObject var store = PrefsStore.shared
+    @ObservedObject var library = ScriptLibrary.shared
+    @ObservedObject var model = PrompterModel.shared
+
+    static let width: CGFloat = 332
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+
+            Button(action: AppActions.startFromClipboard) {
+                Label("Start from Clipboard", systemImage: "doc.on.clipboard.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.brand)
+            .controlSize(.extraLarge)
+            .help("Copy any text, then click to start prompting.")
+
+            if visibleItems.contains(.scrollingMode) { ModePicker(mode: $store.prefs.style.mode) }
+
+            if !rows.isEmpty {
+                Card {
+                    VStack(spacing: 10) { ForEach(rows) { QuickControlRow(item: $0) } }
+                }
+            }
+            if !tiles.isEmpty {
+                // two per line; a leftover tile takes the full width
+                VStack(spacing: 8) {
+                    ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { i in
+                        HStack(spacing: 8) {
+                            ForEach(tiles[i..<min(i + 2, tiles.count)]) { QuickToggleTile(item: $0) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)   // both tiles take the taller one's height
+                    }
+                }
+            }
+            recent.padding(.top, 2)
+        }
+        .padding(14)
+        .frame(width: Self.width)
+    }
+
+    private var rows: [MenuBarItem] {
+        visibleItems.filter { !$0.isToggle && $0 != .scrollingMode }
+    }
+    private var tiles: [MenuBarItem] { visibleItems.filter(\.isToggle) }
+
+    private var visibleItems: [MenuBarItem] {
+        let all = MenuBarItem.scrollingSection + MenuBarItem.quickSection
+        return all.filter { item in
+            guard store.prefs.menuBarItems.contains(item) else { return false }
+            let mode = store.prefs.style.mode
+            switch item {
+            case .speed: return mode != .voice
+            case .sensitivity: return mode == .sound
+            case .language, .backwardScrolling, .voiceCommands: return mode == .voice
+            case .audioInput, .inputLevel: return mode != .constant
+            case .pauseOnHover: return mode != .voice
+            default: return true
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().interpolation(.high)
+                .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("TelePrompter").font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 5) {
+                    Circle().fill(model.isPlaying ? Color.green : Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
+                    Text(!model.hasScript ? "Ready" : model.isPlaying ? "Prompting" : "Paused")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            HeaderButton(symbol: "gearshape", help: "Settings") { AppActions.openSettings() }
+            HeaderButton(symbol: "power", help: "Quit TelePrompter") { NSApp.terminate(nil) }
+        }
+    }
+
+    private var recent: some View {
+        let scripts = Array(library.visibleScripts(hideDemo: store.prefs.hideDemo).prefix(4))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Recent").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Show All") { AppActions.openSettings(page: .scripts) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.brand)
+            }
+            if scripts.isEmpty {
+                Text("Nothing here yet.")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Card(padding: 4) {
+                    VStack(spacing: 0) { ForEach(scripts) { RecentScriptRow(script: $0) } }
+                }
+            }
+        }
+    }
+}
+
+struct HeaderButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary.opacity(hover ? 1 : 0.7))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(.primary.opacity(hover ? 0.13 : 0.07)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+struct RecentScriptRow: View {
+    let script: Script
+    @ObservedObject var store = PrefsStore.shared
+    @State private var hover = false
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: script.isDemo ? "sparkles" : "doc.text")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(script.isDemo ? Color.brand : Color.secondary)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(script.title)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                    if script.isDemo { DemoBadge() }
+                }
+                Text(script.isDemo ? "\(script.wordCount) words" : "\(AppActions.relativeDate(script.modified)) · \(script.wordCount) words")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 2) {
+                RowIconButton(symbol: copied ? "checkmark" : "doc.on.doc", help: "Copy to clipboard") {
+                    AppActions.copy(script)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
+                }
+                if script.isDemo {
+                    RowIconButton(symbol: "eye.slash", help: "Hide demo script") { store.prefs.hideDemo = true }
+                } else {
+                    RowIconButton(symbol: "trash", help: "Delete") { ScriptLibrary.shared.delete(id: script.id) }
+                }
+            }
+            .opacity(hover ? 1 : 0.35)
+        }
+        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(hover ? 0.07 : 0)))
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onTapGesture { AppActions.launch(script) }
+        .help("Click to start prompting")
+    }
+}
+
+struct RowIconButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(.primary.opacity(hover ? 0.1 : 0)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
+    }
+}
+
+struct DemoBadge: View {
+    var body: some View {
+        Text("DEMO")
+            .font(.system(size: 8.5, weight: .bold))
+            .tracking(0.4)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(Capsule().fill(Color.brand.opacity(0.18)))
+            .foregroundStyle(Color.brand)
+    }
+}
+
+// MARK: - Quick controls (shared by popover)
+
+struct QuickControlRow: View {
+    let item: MenuBarItem
+    @ObservedObject var store = PrefsStore.shared
+    @ObservedObject var model = PrompterModel.shared
+    @ObservedObject var presets = PresetStore.shared
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                .frame(width: 18)
+            Text(item.title).font(.system(size: 12.5)).fixedSize()
+            Spacer(minLength: 0)
+            control.frame(maxWidth: 156, alignment: .trailing)
+        }
+        .frame(minHeight: 22)
+        .controlSize(.small)
+    }
+
+    @ViewBuilder private var control: some View {
+        let s = $store.prefs.style
+        switch item {
+        case .speed:
+            CompactSlider(value: s.speed, range: 0.5...10, step: 0.1, format: { String(format: "%.1f w/s", $0) })
+        case .sensitivity:
+            CompactSlider(value: s.sensitivity, range: 0...100, step: 1, format: { "\(Int($0))%" })
+        case .language:
+            Picker("", selection: Binding(get: { store.prefs.language }, set: { model.setLanguage($0) })) {
+                Text("Automatic").tag("auto")
+                Divider()
+                ForEach(Languages.supported, id: \.identifier) { Text(Languages.displayName($0)).tag($0.identifier) }
+            }.labelsHidden().pickerStyle(.menu)
+        case .audioInput:
+            Picker("", selection: $store.prefs.audioDeviceUID) {
+                Text("System Default").tag("")
+                Divider()
+                ForEach(AudioDevices.inputDevices()) { Text($0.name).tag($0.uid) }
+            }.labelsHidden().pickerStyle(.menu)
+        case .inputLevel:
+            LiveLevelMeter(meter: model.audio.meter)
+        case .presets:
+            Picker("", selection: Binding<UUID?>(
+                get: { presets.presets.first { $0.style == store.prefs.style }?.id },
+                set: { id in
+                    if let id, let p = presets.presets.first(where: { $0.id == id }) { presets.apply(p) }
+                })) {
+                Text("Custom").tag(UUID?.none)
+                Divider()
+                ForEach(presets.presets) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .labelsHidden().pickerStyle(.menu)
+        case .fontSize:
+            CompactSlider(value: s.fontSize, range: 10...160, step: 1, format: { "\(Int($0)) pt" })
+        case .lineSpacing:
+            CompactSlider(value: s.lineSpacing, range: 60...120, step: 5, format: { "\(Int($0))%" })
+        case .paragraphSpacing:
+            CompactSlider(value: s.paragraphSpacing, range: 0...20, step: 1, format: { "\(Int($0)) pt" })
+        case .sideMargins:
+            CompactSlider(value: s.sideMargins, range: 0...100, step: 1, format: { "\(Int($0)) pt" })
+        case .activeLine:
+            CompactSlider(value: s.activeLine, range: 0...80, step: 1, format: { "\(Int($0))%" })
+        case .textAlignment:
+            Picker("", selection: s.alignment) {
+                ForEach(AlignmentChoice.allCases) { Image(systemName: $0.symbol).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(.brand)
+        case .textDirection:
+            Picker("", selection: s.textDirection) { ForEach(TextDirectionChoice.allCases) { Text($0.title).tag($0) } }
+                .labelsHidden().fixedSize()
+        case .fontColor:
+            FontColorPicker(color: s.fontColor)
+        default:
+            EmptyView()   // the mode picker and on/off tiles are drawn separately
+        }
+    }
+}
+
+/// An on/off setting as a compact tile that lights up when enabled.
+struct QuickToggleTile: View {
+    let item: MenuBarItem
+    @ObservedObject var store = PrefsStore.shared
+    @State private var hover = false
+
+    private var isOn: Binding<Bool> {
+        switch item {
+        case .backwardScrolling: $store.prefs.backwardScrolling
+        case .voiceCommands: $store.prefs.voiceCommandsEnabled
+        case .followMouse: $store.prefs.followMouse
+        case .startAtActiveLine: $store.prefs.style.startAtActiveLine
+        case .pauseOnHover: $store.prefs.style.pauseOnHover
+        case .solidBackground: $store.prefs.style.solidBackground
+        case .mirroring: $store.prefs.style.mirrorVertical
+        case .horizontalMirroring: $store.prefs.style.mirrorHorizontal
+        default: .constant(false)
+        }
+    }
+
+    private var label: String {
+        switch item {
+        case .backwardScrolling: "Go Back"
+        case .voiceCommands: "Commands"
+        case .startAtActiveLine: "Open Lower"
+        case .pauseOnHover: "Hold on Hover"
+        case .solidBackground: "Solid Fill"
+        case .mirroring: "Flip Vertical"
+        case .horizontalMirroring: "Flip Horizontal"
+        default: item.title
+        }
+    }
+
+    var body: some View {
+        let on = isOn.wrappedValue
+        VStack(spacing: 8) {
+            Button { isOn.wrappedValue.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(on ? Color.white : Color.primary.opacity(0.7))
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(on ? Color.brand : Color.primary.opacity(0.09)))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(label).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Text(on ? "On" : "Off").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.title)
+            .accessibilityValue(on ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
+            if item == .solidBackground && on {
+                HStack(spacing: 6) {
+                    Slider(value: $store.prefs.style.backgroundOpacity, in: 0...100).labelsHidden().tint(.brand).help("Opacity")
+                    ColorPicker("", selection: Binding(get: { store.prefs.style.backgroundColor.color },
+                                                       set: { store.prefs.style.backgroundColor = RGBA($0) }), supportsOpacity: false)
+                        .labelsHidden()
+                }
+                .controlSize(.mini)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(hover ? 0.08 : 0.05)))
+        .onHover { hover = $0 }
+        .help(item.subtitle ?? item.title)
+        .animation(.easeOut(duration: 0.15), value: on)
+    }
+}
+
+struct CompactSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+    var body: some View {
+        HStack(spacing: 6) {
+            Slider(value: $value, in: range).labelsHidden().tint(.brand)
+            Text(format(value)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 46, alignment: .trailing)
+        }
+    }
+}
+
+/// Observes the microphone itself, so the rest of the popover doesn't redraw with it.
+struct LiveLevelMeter: View {
+    @ObservedObject var meter: AudioMeter
+    var body: some View { LevelMeter(level: meter.level) }
+}
+
+struct LevelMeter: View {
+    var level: Float
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.1))
+                Capsule().fill(Color.green).frame(width: g.size.width * CGFloat(level))
+            }
+        }
+        .frame(height: 6)
+        .animation(.easeOut(duration: 0.08), value: level)
+    }
+}
+
+struct FontColorPicker: View {
+    @Binding var color: RGBA
+    var body: some View {
+        HStack(spacing: 8) {
+            swatch(.black)
+            swatch(.white)
+            ColorPicker("", selection: Binding(get: { color.color }, set: { color = RGBA($0) }), supportsOpacity: false)
+                .labelsHidden()
+        }
+    }
+    private func swatch(_ c: RGBA) -> some View {
+        Button { color = c } label: {
+            Circle().fill(c.color).frame(width: 18, height: 18)
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.25)))
+                .overlay(Circle().strokeBorder(Color.brand, lineWidth: 2).padding(-3).opacity(color == c ? 1 : 0))
+        }.buttonStyle(.plain)
+    }
+}
+
+enum PresetUI {
+    static func promptSave() {
+        let alert = NSAlert()
+        alert.messageText = "Save Current Settings as Preset"
+        alert.informativeText = "Keeps the current fonts, colors, spacing and scrolling under a name you choose."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "Preset name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+            PresetStore.shared.add(name: name.isEmpty ? "Preset \(PresetStore.shared.presets.count + 1)" : name,
+                                   style: PrefsStore.shared.style)
+        }
+    }
+}
