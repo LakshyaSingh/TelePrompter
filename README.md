@@ -8,6 +8,8 @@
 
 ### [Download for Mac](https://github.com/LakshyaSingh/TelePrompter/releases/latest/download/TelePrompter.dmg)
 
+[Visit the website and watch the film](https://teleprompter-mac.vercel.app)
+
 Free · macOS 26 or later · Apple silicon and Intel
 
 <img src="docs/prompter.png" width="620" alt="The prompter window: words already spoken are dimmed, upcoming words are bright">
