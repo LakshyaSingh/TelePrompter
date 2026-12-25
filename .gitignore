@@ -6,3 +6,6 @@ dist.noindex/
 DerivedData/
 .DS_Store
 xcuserdata/
+# Rendered films
+film/versions/
+film/*.mp4

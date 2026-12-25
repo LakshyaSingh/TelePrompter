@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>TelePrompter film</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#f5f5f7}
+body{font-family:-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#1d1d1f;position:relative}
+.abs{position:absolute;left:0;top:0}
+.title{position:absolute;left:0;width:1920px;text-align:center;font-weight:600;letter-spacing:-.028em;white-space:nowrap;line-height:1.1}
+.w{display:inline-block;white-space:pre}
+.panel{position:absolute;left:0;top:0;width:480px;height:260px;border-radius:22px;background:linear-gradient(#333,#1f1f1f 45%,#1c1c1c);overflow:hidden;transform-origin:0 0;font-family:-apple-system,system-ui,sans-serif;color:#fff}
+.panel.black{background:#000}
+.view{position:absolute;left:12px;right:12px;top:8px;overflow:hidden;-webkit-mask-image:linear-gradient(rgba(0,0,0,.35),#000 16%,#000 84%,transparent)}
+.view p{font-size:18px;line-height:21px;margin-bottom:4px;font-weight:500}
+.bar{position:absolute;left:12px;right:12px;height:2px;border-radius:2px;background:#ffffff22}.bar i{display:block;height:100%;border-radius:2px;background:#2d8fa6}
+.dock{position:absolute;left:0;right:0;bottom:9px;height:32px;display:flex;justify-content:center;gap:6px}
+.dock b{width:30px;height:30px;border-radius:50%;background:#ffffff1c;display:grid;place-items:center}.dock svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lv{position:absolute;left:12px;bottom:18px;display:flex;gap:2.5px;height:13px;align-items:center}.lv i{width:3px;border-radius:2px;background:#2fb4cf}
+.left{position:absolute;right:12px;bottom:16px;font-size:11.5px;color:#ffffff80;font-weight:500}
+.doc{position:absolute;left:0;top:0;width:260px;height:330px;border-radius:20px;background:#fff;box-shadow:0 24px 60px #00203024,0 2px 6px #0000000f;padding:28px}
+.doc em{font-style:normal;font-weight:700;font-size:23px;letter-spacing:-.01em}.doc i{display:block;height:9px;border-radius:5px;background:#e3e5e9;margin-top:15px}
+.k{position:absolute;left:0;top:0;width:1920px;height:1080px;display:grid;place-items:center;font-weight:700;letter-spacing:-.05em;white-space:nowrap;line-height:1}
+.half{position:absolute;top:0;width:960px;height:1080px;overflow:hidden}.win{position:absolute;left:110px;top:330px;width:740px;height:560px;border-radius:26px;background:#fff;box-shadow:0 30px 80px #0030483a;overflow:hidden}
+.win .sl{position:absolute;left:22px;right:22px;top:58px;bottom:22px;border-radius:16px;background:linear-gradient(135deg,#0c6f83,#0a5063);color:#fff;text-align:center}.win h4{font-size:76px;letter-spacing:-.035em;margin-top:70px}.win .c{display:flex;gap:16px;margin:64px 34px}.win .c b{flex:1;padding:52px 0;border-radius:16px;background:#ffffff22;font-size:31px}
+.dots{position:absolute;left:24px;top:22px;display:flex;gap:9px}.dots i{width:14px;height:14px;border-radius:9px;background:#ff5f57}.dots i+i{background:#febc2e}.dots i+i+i{background:#28c840}
+.card{position:absolute;left:0;top:0;width:1920px;height:1080px;color:#fff;display:grid;place-items:center;font-weight:700;letter-spacing:-.05em;font-size:330px;line-height:1;overflow:hidden}
+</style><body>
+<div id="K" class="abs" style="width:1920px;height:1080px"></div>
+<svg id="back" class="abs" width="1920" height="1080"></svg>
+<div id="desk" class="abs" style="width:1512px;height:460px;transform-origin:0 0;overflow:hidden"></div>
+<div id="split" class="abs"></div>
+<div id="P" class="abs"></div>
+<svg id="fx" class="abs" width="1920" height="1080"></svg>
+<div id="cards" class="abs"></div>
+<div id="T" class="abs"></div>
+<div id="end" class="abs" style="width:1920px;height:1080px"></div>
+<script>
+// The film runs on beats, not seconds. Music data (tempo and loudness per band) comes from music.mjs.
+const $=s=>document.querySelector(s), TEAL='#0a8ca0', CY='#35c4de', PAPER='#f5f5f7', INK='#1d1d1f';
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t, pr=(b,a,d)=>cl((b-a)/d);
+const smooth=x=>{x=cl(x);return x*x*(3-2*x)}, out=x=>1-Math.pow(1-cl(x),4), expo=x=>x>=1?1:x<=0?0:1-Math.pow(2,-10*x), inn=x=>Math.pow(cl(x),3), io=x=>{x=cl(x);return x<.5?8*x**4:1-Math.pow(-2*x+2,4)/2};
+const pop=x=>x<=0?0:1-Math.exp(-6.5*x)*Math.cos(9*x);          // arrives, overshoots a little, settles
+let MUSIC={bpm:108,beats:62,bands:null};const lvl=(b,k)=>{if(!MUSIC.bands)return .5+.5*Math.sin(b*5+k);const r=MUSIC.bands[k],f=b*3600/MUSIC.bpm,i=Math.min(r.length-2,Math.max(0,Math.floor(f)));return mix(r[i],r[i+1],f-i)};
+const PARAS=['Good morning, everyone. Thanks for being here.','Today I want to show you something we made for teachers.','It started with one question. What if class notes wrote themselves?','Back to the big picture. We have three goals this spring.','First, make it simple. Then, make it fast.','And keep it free for every classroom that wants it.','So let me show you how it works, start to finish.','Then I will stop talking, and you can try it.','Questions are welcome at any point.'];
+const flat=PARAS.map(p=>p.split(' ')), startOf=i=>flat.slice(0,i).flat().length, OFF=startOf(2), BACK=startOf(3), MATCH=32;
+const times=flat.flat().map((w,i)=>i<OFF?12+i*.61:i<BACK+5?MATCH:i<BACK+9?33.2+(i-BACK-5)*.55:40+(i-BACK-9)*.55);
+// ---------- pieces ----------
+const icons=['<path d="M4 4l8 8M12 4l-8 8"/>','<path d="M1.5 8S4 3.8 8 3.8 14.500 8 14.500 8 12 12.200 8 12.200 1.500 8 1.500 8zM2.500 2.500l11 11"/><circle cx="8" cy="8" r="1.800"/>','<path d="M9.500 6.500L13 3M13 6V3h-3M6.500 9.500L3 13M3 10v3h3"/>','<path d="M8.500 3H4.500A1.500 1.500 0 0 0 3 4.500v7A1.500 1.500 0 0 0 4.500 13h7a1.500 1.500 0 0 0 1.500-1.500v-4M7 9l6-6"/>','<path d="M4 5.500A5 5 0 1 1 3 8.500M4 2.500v3h3"/>','<rect x="6" y="2" width="4" height="7.500" rx="2"/><path d="M3.800 7.500a4.200 4.200 0 0 0 8.400 0M8 11.700V14"/>'].map(p=>`<b><svg viewBox="0 0 16 16">${p}</svg></b>`).join('');
+function makePanel(host,h,paras,black){const e=document.createElement('div');e.className='panel'+(black?' black':'');e.style.height=h+'px';
+ e.innerHTML=`<div class="view" style="height:${h-60}px"><div class="scroll">${paras.map(p=>'<p>'+p.split(' ').map(w=>`<span>${w}</span>`).join(' ')+'</p>').join('')}</div></div><div class="bar" style="bottom:47px"><i></i></div><div class="dock">${icons}</div><div class="lv">${'<i></i>'.repeat(5)}</div><div class="left"></div>`;
+ host.appendChild(e);e.spans=[...e.querySelectorAll('span')];return e}
+const main=makePanel($('#P'),260,PARAS);
+$('#desk').innerHTML=`<div style="position:absolute;inset:0;background:radial-gradient(700px 520px at 25% 0%,#c9ebf2,transparent),radial-gradient(800px 560px at 80% 20%,#6fbdce,transparent),linear-gradient(#a3d6e1,#cfe8ec)"></div><div style="position:absolute;left:0;right:0;top:0;height:45px;background:#ffffff8c"></div>
+<div id="card" style="position:absolute;left:516px;top:0;width:480px;height:271px"><svg id="goo" width="480" height="280" style="position:absolute;left:0;top:0;overflow:visible"></svg><div id="cardIn" style="position:absolute;left:0;top:51px"></div></div><div style="position:absolute;left:729px;top:5px;width:54px;height:30px;border-radius:15px;background:#000"></div>`;
+const small=makePanel($('#cardIn'),220,PARAS,true);
+const WIN=`<div class="win"><div class="dots"><i></i><i></i><i></i></div><div class="sl"><h4>Three goals</h4><div class="c"><b>Simple</b><b>Fast</b><b>Free</b></div></div></div>`;
+$('#split').innerHTML=`<div class="half" id="L" style="left:0;background:linear-gradient(160deg,#13a0b6,#07677b)">${WIN}</div><div class="half" id="R" style="left:960px;background:${PAPER}">${WIN}</div><div id="dragBox" class="abs" style="width:1920px;height:1080px"></div>`;
+const drag=makePanel($('#dragBox'),220,PARAS,true);
+const CARDS=[['Word','#2466d1'],['PDF','#d23f36'],['PowerPoint','#d9622b'],['Markdown','#1d1d1f']];
+$('#cards').innerHTML=CARDS.map(([n,c])=>`<div class="card" style="background:${c}"><span style="${n=='PowerPoint'?'font-size:290px':''}">${n}</span></div>`).join('')+`<div id="ask" class="title" style="top:196px;font-size:84px;color:#fff;letter-spacing:-.03em">Open your notes from</div>`;
+$('#K').innerHTML=['Read','this','out','loud.'].map(w=>`<div class="k" style="font-size:${w=='loud.'?560:600}px"><span>${[...w].map(c=>`<span class="w">${c}</span>`).join('')}</span></div>`).join('')+`<div class="k" style="font-size:300px"><span><span class="w">Now</span> <span class="w">pause.</span></span></div><div class="k" style="font-size:92px;letter-spacing:-.03em;padding-top:700px">It waits.</div>`;
+// titles: words land one at a time. [text, y, size, color, beats of each word, out]
+const TT=[['TelePrompter follows your voice.',116,104,INK,[12,13,13.5,14],16],['Go off script.',116,112,INK,[24,24.5,25],31.4],['It finds you.',116,112,INK,[32,32.75,33.25],35.3],['Right under your camera.',806,108,INK,[39.5,40,40.5,41],43.75],['You see it.',150,100,'#fff',[44.25,44.6,45],49.75,0],['They don’t.',150,100,INK,[46.75,47.25],49.75,960]];
+$('#T').innerHTML=TT.map(([s,y,z,c,,,x])=>`<div class="title" style="top:${y}px;font-size:${z}px;color:${c};letter-spacing:-.035em;${x!=null?`left:${x}px;width:960px`:''}">${s.split(' ').map(w=>`<span class="w">${w}</span>`).join(' ')}</div>`).join('');
+$('#end').innerHTML=`<img id="icon" class="abs" src="icon.png"><div id="nm" class="title" style="top:606px;font-size:132px;letter-spacing:-.045em">${[...'TelePrompter'].map(c=>`<span class="w">${c}</span>`).join('')}</div><div id="sb" class="title" style="top:772px;font-size:50px;font-weight:500;letter-spacing:-.015em;color:#6e6e73">Free for Mac</div><div id="ur" class="title" style="top:858px;font-size:31px;font-weight:500;letter-spacing:0;color:#0a7a90">teleprompter-mac.vercel.app</div>`;
+const AD=[['wait,',1590,300,-6],['that',1730,452,5],['reminds',1690,640,-4],['me',1760,800,6],['of',1610,935,-5],['my',1330,985,4],['dog…',1010,975,-4]];
+function measure(){for(const p of [main,small,drag]){p.box=p.spans.map(s=>({x:12+s.offsetLeft,y:8+s.offsetTop,w:s.offsetWidth,h:s.offsetHeight,t:s.offsetTop}));p.roll=p.querySelector('.scroll')}}
+function drive(p,b,shift=0){let sc=0,last=-1,prev=p.box[0].t;for(let i=0;i<times.length;i++){const at=times[i]+shift;p.spans[i].style.opacity=mix(1,.36,smooth((b-at)/.6));if(b>=at)last=i;const y=p.box[i].t;if(y>prev){sc+=(y-prev)*out((b-at+.2)/1.2);prev=y}}
+ p.roll.style.transform=`translateY(${-sc}px)`;p.querySelector('.bar i').style.width=(last+1)/times.length*100+'%';p.querySelector('.left').textContent='0:'+String(Math.max(3,Math.round((times.length-last)*.42))).padStart(2,'0')+' left';p.querySelectorAll('.lv i').forEach((e,k)=>e.style.height=4+9*lvl(b,4+k*2)+'px');p.sc=sc;return last}
+// The app's own drop: CameraPlacement.swift, PrompterShape.drop
+function goo(t){const st=(a,b)=>smooth((t-a)/(b-a)),mx=240,pw=43,ph=24,py=8,pm=20,px=py+ph;
+ const top=mix(py,51,st(0,.5)),bot=Math.max(top+ph*.9,mix(px,271,st(.05,1))),w=mix(pw,480,st(.2,1)),r=Math.min(mix(ph/2,22,st(.3,1)),(bot-top)/2);
+ let s=`<rect x="${mx-w/2}" y="${top}" width="${w}" height="${bot-top}" rx="${r}"/>`;const hold=1-st(.35,.65);
+ if(hold>.02&&top>pm){const y1=top+10,wa=pw/2*hold,wd=pw/2,f=Math.min(w/2,wd+14*hold),m=(px+top)/2;
+  s+=`<path d="M${mx-wd} ${pm}Q${mx-wa} ${px} ${mx-wa} ${m}Q${mx-wa} ${top} ${mx-f} ${y1}L${mx+f} ${y1}Q${mx+wa} ${top} ${mx+wa} ${m}Q${mx+wa} ${px} ${mx+wd} ${pm}Z"/>`}
+ $('#goo').innerHTML=s;return w}
+const show=(e,v)=>{e.style.display=v?'':'none'};
+const at=(p,cx,cy,s,h=260)=>{p.style.width='480px';p.style.height=h+'px';p.style.borderRadius='22px';p.style.background='';p.style.transform=`translate(${cx-240*s}px,${cy-h/2*s}px) scale(${s})`;p.geo={x:cx-240*s,y:cy-h/2*s,s}};
+const wordAt=(p,i)=>{const b=p.box[i],g=p.geo;return{x:g.x+b.x*g.s,y:g.y+(b.y-p.sc)*g.s,w:b.w*g.s,h:b.h*g.s}};
+const R=(x,y,w,h,r,f,o=1)=>`<rect x="${x}" y="${y}" width="${Math.max(0,w)}" height="${Math.max(0,h)}" rx="${r}" fill="${f}"${o<1?` opacity="${o}"`:''}/>`, C=(x,y,r,f,o=1,s='')=>`<circle cx="${x}" cy="${y}" r="${Math.max(0,r)}" fill="${f}" opacity="${o}" ${s}/>`;
+const ring=(x,y,t,r,w,c)=>t<=0||t>=1?'':`<circle cx="${x}" cy="${y}" r="${r*expo(t)}" fill="none" stroke="${c}" stroke-width="${w*(1-t)}" opacity="${1-inn(t)}"/>`;
+const letters=(el,f)=>[...el.querySelectorAll('.w')].forEach((e,i)=>f(e,i));
+let voice=null,vlen=0;
+function seek(sec){const b=sec*MUSIC.bpm/60;let bg='',fx='',body=PAPER;
+ // 0-8  you read, one word per beat; then the pause
+ const K=[...$('#K').children],hook=[[0,1,PAPER,INK],[1,2,TEAL,'#fff'],[2,3,INK,'#fff'],[3,4,PAPER,INK],[4,5.5,PAPER,INK],[6.6,8,PAPER,'#86868b']];show($('#K'),b<8);
+ K.forEach((e,i)=>{const [a,z,g,c]=hook[i],v=b>=a&&b<z;show(e,v);if(!v)return;body=g;e.style.color=c;const t=b-a;
+  if(i<3){const s=mix([1.5,.7,1.5][i],1,expo(t/.42))*mix(1,1.05,t);e.style.transform=`scale(${s})`;e.style.filter=t<.2?`blur(${(1-t/.2)*14}px)`:'';letters(e,(l,k)=>l.style.transform=`translateY(${(1-pop(t*1.7-k*.09))*[160,-160,0][i]}px)`)}
+  if(i==3){letters(e,(l,k)=>{const q=pop(t*2-k*.13);l.style.transform=`translateY(${-lvl(b,2+k*3)*70*(1-pr(t,.7,.3))}px) scale(${mix(.3,1,q)},${mix(.3,1+.35*lvl(b,1+k*3),q)})`;l.style.transformOrigin='50% 80%'});[0,.16,.32].forEach(d=>bg+=ring(960,540,pr(t,d,.85),1150,90,CY))}
+  if(i==4)letters(e,(l,k)=>{const q=expo((t-k*.5)/.4);l.style.opacity=t>=k*.5?1:0;l.style.transform=`translateY(${(1-q)*90}px)`});
+  if(i==5){const q=out(t/.5);e.style.opacity=q;e.style.transform=`translateY(${(1-q)*20}px)`}});
+ // the pause symbol, which breaks into sound
+ const PB=[888,1032];if(b>=5.5&&b<8){body=PAPER;const q=pop((b-5.5)*1.5),h=360*q;PB.forEach(x=>fx+=R(x-34,480-h/2,68,h,34,TEAL))}
+ // 8-12  the drop: bars move to the song, then turn into the words of the script
+ const NB=32,lit=b>=8&&b<12;const flood=pr(b,8,.5);
+ if(b>=8&&b<11.2){body=PAPER;bg+=C(960,480,1300*expo(flood*1.1),TEAL);[0,1,2,3].forEach(k=>bg+=ring(960,480,pr(b,8+k*.5,1.1),1300,60,'#ffffff55'))}
+ const pin=io(pr(b,10.35,.75));if(b>=10.35&&b<11.2){bg+=C(960,640,1350*inn(pr(b,10.6,.55)),PAPER)}
+ // 12-24  the prompter
+ const pan=b>=10.4&&b<36.2;show(main,pan);
+ if(pan){drive(main,b);let s=2.35,cx=960,cy=640;const zi=io(pr(b,16,.9)),zo=io(pr(b,22,1.2)),z=zi*(1-zo);
+  at(main,cx,cy,s);let sh=pin;
+  if(b<11.3){const w=pop(pr(b,10.4,1.1));main.style.transform=`translate(${960-240*s*w}px,${640-130*s*w}px) scale(${s*w})`;main.geo={x:cx-240*s,y:cy-130*s,s}}
+  if(z>0){// the camera rides along the line
+   let i=0;while(i<OFF-1&&times[i+1]<=b)i++;const g=wordAt(main,i),n=wordAt(main,Math.min(OFF-1,i+1)),same=Math.abs(g.y-n.y)<4,q=io(pr(b,times[i],.61)),tx=mix(g.x+g.w/2,n.x+n.w/2,q),ty=mix(g.y+g.h/2,n.y+n.h/2,q),S=mix(s,8.2,z),fx0=(tx-main.geo.x)/s,fy0=(ty-main.geo.y)/s;
+   const X=mix(tx,960,z),Y=mix(ty,330,z);main.style.transform=`translate(${X-fx0*S}px,${Y-fy0*S}px) scale(${S})`;body=`rgb(${[245,245,247].map(v=>Math.round(mix(v,51,smooth(z*1.4)))).join()})`;
+   main.spans.forEach((e,k)=>{if(k<=i+1&&k>=i)e.style.color=k==i?'':'';});sh=1-z}
+  const sm=io(pr(b,24,.8))*(1-io(pr(b,32.2,.9)));if(sm>0&&z==0)at(main,mix(960,900,sm),mix(640,650,sm),mix(2.35,1.95,sm));
+  const hit=b>MATCH?Math.exp(-(b-MATCH)*5)*Math.sin((b-MATCH)*13)*.03:0;if(hit)main.style.transform+=` scale(${1+hit})`;
+  main.style.boxShadow=`0 20px 50px rgba(0,30,45,${.28*sh})`;
+  main.spans.forEach((e,i)=>{const k=i-BACK,g=k>=0&&k<5?smooth(pr(b,MATCH-.05,.1))*(1-smooth(pr(b,MATCH+1.6,.8))):0;e.style.color=g?`rgb(${mix(255,80,g)},${mix(255,222,g)},${mix(255,246,g)})`:'';if(g)e.style.opacity=mix(+e.style.opacity,1,g)});
+  // text stays hidden until the bars have become words
+  main.querySelector('.view').style.opacity=smooth(pr(b,11.55,.35));['.bar','.dock','.lv','.left'].forEach((q,k)=>main.querySelector(q).style.opacity=smooth(pr(b,11.2+k*.1,.5))*(1-z));
+  // 35-36  it rounds off into a lens
+  const L=io(pr(b,35.2,.8));if(L>0){const w=mix(480*2.35,700,L),h=mix(260*2.35,700,L),y=mix(640,540,L);[...main.children].forEach(c=>c.style.opacity=1-pr(b,35.05,.25));main.style.transform=`translate(${960-w/2}px,${y-h/2}px)`;main.style.width=w+'px';main.style.height=h+'px';main.style.borderRadius=mix(52,350,L)+'px';main.style.background=`linear-gradient(${b>35.5?'#000,#000':'#262626,#141414'})`}}
+ if(lit){for(let k=0;k<NB;k++){const side=k<NB/2?0:1,rank=side?k-NB/2:NB/2-1-k,born=pop(cl((b-8-rank*.035)*1.6,0,4)),x0=PB[side],x1=960+(k-(NB-1)/2)*56,X=mix(x0,x1,expo((b-8)/.7)),lv=lvl(b,Math.floor(rank*.98)),H=(rank==0?mix(360,60+720*lv,smooth(pr(b,8,.3))):(60+720*lv)*born),
+   m=io(pr(b,10.45+((k*7)%NB)*.016,.75));let x=X-17,y=480-H/2,w=34,h=H,r=17,f='#ffffff';
+   if(m>0){const g=wordAt(main,k),gh=g.h*.44;x=mix(x,g.x,m);y=mix(y,g.y+g.h*.33,m);w=mix(w,g.w,m);h=mix(h,gh,m);r=mix(r,gh/2,m);y+=Math.sin(m*Math.PI)*-60}
+   fx+=R(x,y,w,h,r,f,1-smooth(pr(b,11.5,.35)))}}
+ // 24-32  your voice wanders off the page and comes back
+ if(b>=24&&b<34){const e=wordAt(main,OFF-1),q=wordAt(main,BACK),sx=e.x+e.w+8,sy=e.y+e.h/2;
+  if(!voice){voice=document.createElementNS('http://www.w3.org/2000/svg','path')}
+  const g=b<MATCH?q:voice.q;voice.q=g;const p=b<MATCH?{x:sx,y:sy}:voice.p;voice.p=p;
+  voice.setAttribute('d',`M${p.x} ${p.y}C${p.x+260} ${p.y-10} 1420 250 1560 380S1500 560 1590 610S1880 660 1690 780S1420 760 1450 900S1180 1050 980 1000S640 940 420 1000S90 1010 120 800S330 600 250 470S${g.x-190} ${g.y+g.h/2} ${g.x-14} ${g.y+g.h/2}`);
+  const len=voice.getTotalLength(),h=mix(0,len,mix(pr(b,24.6,7.35),smooth(pr(b,24.6,7.35)),.6)),tail=len*io(pr(b,32.1,.9)),pt=voice.getPointAtLength(h);
+  if(tail<len){fx+=`<path d="${voice.getAttribute('d')}" fill="none" stroke="${CY}" stroke-width="13" stroke-linecap="round" stroke-dasharray="0 ${tail} ${Math.max(0,h-tail)} ${len*2}"/>`;if(b>24.5&&b<32.3)fx+=C(pt.x,pt.y,20+24*lvl(b,7),CY,.35)+C(pt.x,pt.y,17,'#fff')+C(pt.x,pt.y,11,TEAL)}
+  AD.forEach(([w,x,y,r],k)=>{const t=b-(25.7+k*.52),o=1-smooth(pr(b,30.6+k*.1,.4));if(t>0&&o>0)fx+=`<text x="${x}" y="${y}" transform="rotate(${r} ${x} ${y}) translate(${x} ${y}) scale(${pop(t*2)}) translate(${-x} ${-y})" font-size="62" font-weight="650" letter-spacing="-2" fill="${INK}" opacity="${o}" text-anchor="middle">${w}</text>`});
+  if(b>=MATCH){const x=g.x+190,y=g.y+g.h/2;[0,.2].forEach(d=>fx+=ring(x,y,pr(b,MATCH+d,1.1),620,50,CY))}}
+ // 36-38  the lens looks at you, then becomes the camera at the top of the screen
+ const D=b>=37.3&&b<44.6;show($('#desk'),D);
+ if(b>=36&&b<37.95){const up=io(pr(b,37.05,.7)),r0=mix(350,34,up),y=mix(540,48,up),k=r0/350,o=pop(pr(b,35.9,1)),lx=Math.sin((b-36)*2.6)*14*k;fx+=C(960,y,r0*1.0,'#000');
+  const cc=(r,f,op=1)=>fx+=C(960+lx,y,r*k*o,f,op);[0,1].forEach(d=>bg+=ring(960,540,pr(b,36+d*.5,1.2),1100,40,'#0a8ca044'));
+  cc(286,'#14181c');cc(262,'#05080a');cc(216,'#0b2b35');cc(172,'#0f5666');cc(118,'#063039');cc(70,'#01090c');fx+=C(960+lx-84*k,y-92*k,44*k*o,'#d9fbff',.85)+C(960+lx+76*k,y+88*k,18*k*o,'#8fe9f7',.6)}
+ if(D){const i=out(pr(b,37.3,.45));$('#desk').style.opacity=i;$('#desk').style.transform=`translate(${960-756*2.4}px,0) scale(2.4)`;const g=pr(b,38,2.1),e=1-Math.pow(1-g,2.3);show($('#goo'),b>=38);const w=goo(e);show(small,b>=38);small.style.background='transparent';small.style.clipPath=w<479?`inset(0 ${(480-w)/2}px round 22px)`:'';small.style.opacity=smooth(pr(b,39.05,.6));drive(small,b)}
+ // 44-50  the same meeting, seen by you and by them
+ const S=b>=43.7&&b<50.4;show($('#split'),S);
+ if(S){const a=expo(pr(b,43.7,.8)),z=expo(pr(b,43.85,.8));$('#L').style.transform=`translateY(${(1-a)*-1080}px)`;$('#R').style.transform=`translateY(${(1-z)*1080}px)`;drive(drag,b);
+  const go=io(pr(b,45.75,1.6)),back=io(pr(b,48.35,.8)),p=go*(1-back),x=mix(480,1440,p),s=1.42*pop(pr(b,44.5,1.2)),tilt=Math.sin(p*Math.PI)*-3;drag.style.transform=`translate(${x-240*s}px,${505-110*s}px) rotate(${tilt}deg) scale(${s})`;drag.style.boxShadow='0 20px 50px #0006';$('#dragBox').style.clipPath='inset(0 960px 0 0)';
+  if(p>0&&p<1)fx+=R(957,0,6,1080,3,CY,Math.sin(p*Math.PI))}
+ // 50-56  files, one per beat, stacked into the icon
+ const F=b>=49.6&&b<55.3;show($('#cards'),F);
+ if(b>=55.3&&b<56){const m=io(pr(b,55.3,.7)),w=mix(653,200,m),h=mix(367,200,m);fx+=`<rect x="${960-w/2}" y="${425-h/2}" width="${w}" height="${h}" rx="44" fill="rgb(${mix(29,10,m)},${mix(29,140,m)},${mix(31,160,m)})"/>`}
+ if(F){[...$('#cards').children].forEach((e,i)=>{if(i==4){const o=smooth(pr(b,50.05,.3))*(1-smooth(pr(b,53.75,.25)));e.style.opacity=o;return}
+  const a=[49.72,50.85,51.85,52.85][i],q=expo((b-a)/.55),dir=[[0,1],[1,0],[0,-1],[-1,0]][i];show(e,b>=a);const st=io(pr(b,53.85+i*.05,.75)),sq=io(pr(b,54.8,.5)),s=mix(1,.34,st),rot=[-13,7,-5,4][i]*st*(1-sq),ox=[-250,-80,90,240][i]*st*(1-sq);
+  e.style.borderRadius=mix(0,130,st)+'px';e.style.transform=`translate(${(1-q)*dir[0]*1920+ox}px,${(1-q)*dir[1]*1080+mix(0,-115*sq,st)}px) rotate(${rot}deg) scale(${s})`;e.firstChild.style.transform=`translate(${(1-q)*dir[0]*-500}px,${(1-q)*dir[1]*-500+30}px)`;e.firstChild.style.opacity=1-pr(b,54.9,.35);e.style.boxShadow=st>0?'0 40px 120px #0004':''});if(b<53.8&&b>50.4)body='#1d1d1f'}
+ // 56-62  the mark
+ const E=b>=56;show($('#end'),E);
+ if(E){const t=b-56,q=pop(t*1.5);for(let k=0;k<48;k++){const a=k/48*Math.PI*2,g=expo(t/1.4),r=mix(150,430,g),l=(40+150*lvl(b,k%16))*(1-smooth(pr(t,.7,1.3))),x=960+Math.cos(a)*r,y=425+Math.sin(a)*r;if(l>3)bg+=`<line x1="${x}" y1="${y}" x2="${960+Math.cos(a)*(r+l)}" y2="${425+Math.sin(a)*(r+l)}" stroke="${k%2?CY:TEAL}" stroke-width="12" stroke-linecap="round" opacity="${1-smooth(pr(t,.9,1.1))}"/>`}
+  $('#icon').style.cssText=`width:270px;height:270px;transform:translate(825px,290px) scale(${mix(.72,1,q)}) rotate(${(1-q)*-7}deg);filter:drop-shadow(0 18px 34px rgba(0,70,90,.25))`;
+  letters($('#nm'),(e,i)=>{const z=pop((t-.35-i*.055)*1.7);e.style.transform=`translateY(${(1-z)*120}px)`;e.style.opacity=smooth(pr(t,.35+i*.055,.25))});
+  [['#sb',1.5],['#ur',2]].forEach(([k,a])=>{const z=out(pr(t,a,.8));$(k).style.opacity=z;$(k).style.transform=`translateY(${(1-z)*24}px)`})}
+ TT.forEach(([,,,,w,z],i)=>{const d=$('#T').children[i],v=b>=w[0]&&b<z;show(d,v);if(v)letters(d,(e,k)=>{const t=b-w[k],q=pop(t*1.5),x=inn(pr(b,z-.35,.35));e.style.opacity=t<0?0:smooth(t/.15)*(1-x);e.style.transform=`translateY(${(1-q)*70-x*60}px)`})});
+ document.body.style.background=body;$('#back').innerHTML=bg;$('#fx').innerHTML=fx;
+}
+window.load=m=>{MUSIC=m};window.seek=seek;window.ready=Promise.all([document.fonts.ready,$('#icon').decode()]).then(()=>{measure();seek(0)});
+</script></body></html>
