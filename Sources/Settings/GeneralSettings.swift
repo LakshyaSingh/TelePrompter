@@ -93,6 +93,9 @@ struct GeneralSettings: View {
                     DescribedRow(description: "Keeps the prompter just below your pointer. Hold ⌥ to freeze it, for example to reach a button. Turn on or off anywhere with \(HotKeys.followMouseDisplay).") {
                         Toggle("Follow My Pointer", isOn: $store.prefs.followMouse).toggleStyle(.brand)
                     }
+                    DescribedRow(description: "Shows a line that fills up as you read, and how long is left at your pace.") {
+                        Toggle("Show Progress and Time Left", isOn: $store.prefs.showProgress).toggleStyle(.brand)
+                    }
                     DescribedRow(description: "Adds a regular app icon alongside the one in the menu bar.") {
                         Toggle("Show Icon in Dock", isOn: $store.prefs.showDockIcon).toggleStyle(.brand)
                     }

@@ -263,7 +263,7 @@ final class PrompterReaderView: NSView {
     }
 
     private func targetOffset(model: PrompterModel) -> CGFloat {
-        let tp = model.tokenPosition()
+        let tp = model.tokenPosition(at: model.scrollPosition)
         var y = yForToken(tp.token)
         if style.incrementalScrolling, tp.frac > 0 {
             y += (yForToken(tp.next) - y) * tp.frac

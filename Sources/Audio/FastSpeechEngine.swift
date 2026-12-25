@@ -45,7 +45,7 @@ final class FastSpeechEngine {
                 let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
                 let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(128))
                 let analyzer = SpeechAnalyzer(modules: [transcriber],
-                                              options: .init(priority: .userInitiated, modelRetention: .processLifetime))
+                                              options: .init(priority: .userInitiated, modelRetention: .lingering))
                 if !hints.isEmpty {
                     let ctx = AnalysisContext()
                     ctx.contextualStrings[.general] = hints

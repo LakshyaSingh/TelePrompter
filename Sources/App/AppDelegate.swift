@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StatusController.shared.install()
         HotKeys.shared.register()
         _ = RemoteInput.shared
+        UpdateChecker.shared.start()
 
         PrefsStore.shared.$prefs.map(\.showDockIcon).removeDuplicates().sink { show in
             NSApp.setActivationPolicy(show ? .regular : .accessory)
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !PrefsStore.shared.prefs.didOnboard {
             PrefsStore.shared.prefs.didOnboard = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                guard !PrompterModel.shared.hasScript else { return }   // opened with a file
                 PrompterWindowController.shared.open(script: DemoScript.script)
             }
         }
@@ -40,6 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         PrompterModel.shared.close()
+    }
+
+    /// Files opened from Finder with Open With, or dropped on the Dock icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let url = urls.first(where: \.isFileURL) { AppActions.open(file: url) }
     }
 
     // MARK: Services — "Start TelePrompter" on selected text in any app
@@ -57,6 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showAbout(_ sender: Any?) { SettingsWindowController.shared.show(page: .about) }
     @objc func showHelp(_ sender: Any?) { SettingsWindowController.shared.show(page: .help) }
     @objc func startFromClipboard(_ sender: Any?) { AppActions.startFromClipboard() }
+    @objc func openFile(_ sender: Any?) { AppActions.chooseFile() }
+    @objc func checkForUpdates(_ sender: Any?) {
+        UpdateChecker.shared.check()
+        SettingsWindowController.shared.show(page: .about)
+    }
 }
 
 enum MainMenu {
@@ -68,7 +80,10 @@ enum MainMenu {
         app.addItem(withTitle: "About TelePrompter", action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        app.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        app.addItem(.separator())
         app.addItem(withTitle: "Start from Clipboard", action: #selector(AppDelegate.startFromClipboard(_:)), keyEquivalent: "n")
+        app.addItem(withTitle: "Open File…", action: #selector(AppDelegate.openFile(_:)), keyEquivalent: "o")
         app.addItem(.separator())
         let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         let servicesMenu = NSMenu()

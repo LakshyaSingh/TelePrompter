@@ -23,6 +23,8 @@ reword a sentence, and it stays with you. It lives in the menu bar and floats ju
 - **Private.** The prompter is hidden from screen sharing and recordings by default. Speech is recognized on your Mac whenever the language supports it.
 - **Three ways to scroll.** Follow your *voice*, move with any *sound*, or roll at a *constant* speed.
 - **Quick to start.** Copy some text and press **Start from Clipboard**, or right-click selected text and choose **Services → Start TelePrompter**.
+- **Opens your files.** Word, PDF, Markdown, RTF and plain text, plus the speaker notes from a PowerPoint deck.
+- **Shows how long is left.** A progress line and a time estimate that adjusts to how fast you read.
 - **Hands-free.** Move around with spoken commands, keyboard keys, foot pedals, clickers or game controllers.
 - **Looks how you like.** Fonts, sizes, spacing, colors, reading height, mirroring for teleprompter glass, and presets to save it all.
 
@@ -43,10 +45,12 @@ You only do steps 3 and 4 once. The warning appears because the app isn't notari
 Needs macOS 26 or later, on Apple silicon or Intel. macOS asks for microphone and speech recognition access the first
 time you use Voice.
 
+TelePrompter asks GitHub once a day whether there's a newer version. You can turn that off in **Settings → About**.
+
 ## Using it
 
 1. Copy the text you want to read.
-2. Click the quotation mark in the menu bar and press **Start from Clipboard**.
+2. Click the quotation mark in the menu bar and press **Start from Clipboard**. To use a document instead, click the folder.
 3. Start talking.
 
 Anything in `[square brackets]` is a note to yourself: it's shown dimmed, and you don't need to say it.

@@ -27,6 +27,7 @@ final class PrompterModel: ObservableObject {
     @Published var userScrolling = false
 
     let audio = AudioInput()
+    let progress = ReadingProgress()
     private let speech = RecognitionEngine()
     private var prefs: PrefsStore { .shared }
     private var cancellables = Set<AnyCancellable>()
@@ -37,7 +38,10 @@ final class PrompterModel: ObservableObject {
     private var lastSeenCount = 0
     private var commandChecked = 0
     private var pendingSkip = false
-    private var soundHold: TimeInterval = 0
+    private var gate = NoiseGate()
+    private var pace = ReadingPace()
+    private var lead = GlideLead()
+    private var progressAge: TimeInterval = 0
     private var commandCooldown: Date = .distantPast
     private var lastShownCursor = -1
 
@@ -90,6 +94,7 @@ final class PrompterModel: ObservableObject {
         rawText = script.text
         if !script.isDemo { ScriptLibrary.shared.touch(id: script.id) }
         locale = Languages.resolve(preference: prefs.prefs.language, text: script.text)
+        pace = ReadingPace()
         reloadText(keepPosition: false)
         isEditing = false
         errorMessage = nil
@@ -108,7 +113,7 @@ final class PrompterModel: ObservableObject {
         text = Tokenizer.prepare(rawText, removeEmptyLines: prefs.prefs.removeEmptyLines)
         tokens = Tokenizer.tokenize(text)
         matcher = VoiceMatcher(tokens: tokens)
-        speech.contextualStrings = Array(Set(matcher.words.filter { $0.count > 5 })).sorted()
+        speech.contextualStrings = HintWords.pick(from: text)
         wordPos = keepPosition ? min(keep, Double(max(0, matcher.words.count - 1))) : 0
         textRevision += 1
         snapRevision += 1
@@ -147,7 +152,6 @@ final class PrompterModel: ObservableObject {
 
     private func startVoice() {
         lastTaskID = -1
-        lastTaskID = -1
         audio.start(deviceUID: prefs.prefs.audioDeviceUID)
         speech.start(locale: locale)
         isPlaying = true
@@ -161,6 +165,8 @@ final class PrompterModel: ObservableObject {
     func toggle() { isPlaying ? pause() : play() }
 
     private func stopInputs() {
+        gate.reset()
+        lead.reset()
         speech.stop()
         audio.stop()
         heardWords = ""
@@ -182,21 +188,32 @@ final class PrompterModel: ObservableObject {
         wordPos = 0
         snapRevision += 1
         pendingSkip = true // ignore the rest of the current utterance
+        lead.reset()
     }
 
     func jump(toToken t: Int) {
         wordPos = Double(matcher.wordIndex(forToken: t))
+        lead.reset()
         pendingSkip = true
     }
 
     /// Called after the user scrolled manually and paused.
     func pickUp(atToken t: Int) {
         wordPos = Double(matcher.wordIndex(forToken: t))
+        lead.reset()
         pendingSkip = true
     }
 
+    /// Where the text should scroll to: the reading position plus a short glide while the reader is talking.
+    var scrollPosition: Double {
+        guard mode == .voice, lead.words > 0, wordPos > 0 else { return wordPos }
+        return min(wordPos + lead.words, max(wordPos, Double(matcher.words.count - 1)))
+    }
+
     /// Token index and fraction toward the next word for the current reading position.
-    func tokenPosition() -> (token: Int, next: Int, frac: Double) {
+    func tokenPosition() -> (token: Int, next: Int, frac: Double) { tokenPosition(at: wordPos) }
+
+    func tokenPosition(at wordPos: Double) -> (token: Int, next: Int, frac: Double) {
         let n = matcher.words.count
         guard n > 0 else { return (0, 0, 0) }
         if wordPos >= Double(n) {
@@ -212,14 +229,23 @@ final class PrompterModel: ObservableObject {
 
     /// Advance for Sound / Constant modes. Called every frame by the view.
     func tick(dt: TimeInterval) {
-        guard isPlaying, !isEditing, !userScrolling, hasScript else { return }
+        guard hasScript else { return }
         let style = prefs.style
-        guard style.mode != .voice else { return }
+        progressAge += dt
+        if progressAge > 0.25 {
+            progressAge = 0
+            progress.update(position: wordPos, total: matcher.words.count,
+                            wordsPerSecond: style.mode == .voice ? pace.wordsPerSecond : style.speed)
+        }
+        guard isPlaying, !isEditing, !userScrolling else { return }
+        if style.mode == .voice {
+            let talking = gate.isTalking(level: audio.level, sensitivity: 75, dt: dt)
+            lead.tick(dt: dt, talking: talking, pace: pace.wordsPerSecond)
+            return
+        }
         if style.pauseOnHover && isHovering && !prefs.prefs.followMouse { return }
         if style.mode == .sound {
-            let threshold = Float(1 - style.sensitivity / 100) * 0.9 + 0.05
-            if audio.level > threshold { soundHold = 0.35 } else { soundHold -= dt }
-            guard soundHold > 0 else { return }
+            guard gate.isTalking(level: audio.level, sensitivity: style.sensitivity, dt: dt) else { return }
         }
         let before = Int(wordPos)
         wordPos = min(Double(max(0, matcher.words.count - 1)), wordPos + style.speed * dt)
@@ -277,6 +303,8 @@ final class PrompterModel: ObservableObject {
         if diff > 0 && diff <= 12 { StatsStore.shared.wordsSpoken += diff }
         wordPos = Double(target)
         lastShownCursor = target
+        pace.advanced(by: diff, at: ProcessInfo.processInfo.systemUptime)
+        lead.confirmed(diff)
     }
 
     private func detectCommand(in norm: [String], newFrom: Int) -> VoiceCommand? {
@@ -318,8 +346,8 @@ final class PrompterModel: ObservableObject {
 
     // MARK: Navigation
 
-    func goStart() { wordPos = 0; snapRevision += 1 }
-    func goEnd() { wordPos = Double(max(0, matcher.words.count - 1)); snapRevision += 1 }
+    func goStart() { wordPos = 0; lead.reset(); snapRevision += 1 }
+    func goEnd() { wordPos = Double(max(0, matcher.words.count - 1)); lead.reset(); snapRevision += 1 }
 
     private var currentToken: Token? {
         let t = tokenPosition().token
@@ -394,6 +422,7 @@ final class PrompterModel: ObservableObject {
 
     private func set(_ w: Int) {
         wordPos = Double(max(0, min(w, matcher.words.count - 1)))
+        lead.reset()
         pendingSkip = true
     }
 

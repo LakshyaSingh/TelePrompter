@@ -281,6 +281,8 @@ struct Prefs: Codable, Equatable {
     var hideDemo = false
     var controlsHidden = false
     var didOnboard = false
+    var showProgress = true
+    var checkForUpdates = true
 }
 
 // MARK: - Store

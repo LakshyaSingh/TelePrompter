@@ -12,8 +12,8 @@ settings:
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: NO
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   TelePrompter:
     type: application
@@ -31,6 +31,19 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         LSUIElement: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Script
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.plain-text
+              - net.daringfireball.markdown
+              - public.rtf
+              - com.adobe.pdf
+              - com.microsoft.word.doc
+              - org.openxmlformats.wordprocessingml.document
+              - org.oasis-open.opendocument.text
+              - org.openxmlformats.presentationml.presentation
         NSMicrophoneUsageDescription: Lets TelePrompter hear you read, so the script can keep pace.
         NSSpeechRecognitionUsageDescription: Matches what you say to your script to keep your place.
         NSServices:
@@ -48,3 +61,26 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_APP_SANDBOX: NO
+  TelePrompterTests:
+    type: bundle.unit-test
+    platform: macOS
+    # Tests compile the logic files directly, so they run without launching the app.
+    sources:
+      - Tests
+      - Sources/Model/Tokenizer.swift
+      - Sources/Audio/VoiceMatcher.swift
+      - Sources/Audio/HintWords.swift
+      - Sources/Audio/NoiseGate.swift
+      - Sources/Prompter/ReadingPace.swift
+      - Sources/Model/DocumentImporter.swift
+      - Sources/Model/AppVersion.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.TelePrompterTests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  TelePrompter:
+    build:
+      targets: {TelePrompter: all}
+    test:
+      targets: [TelePrompterTests]

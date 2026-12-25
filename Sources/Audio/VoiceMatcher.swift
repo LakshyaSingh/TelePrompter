@@ -7,12 +7,21 @@ struct VoiceMatcher {
     private(set) var tokenIndex: [Int] = []
     /// For every token index, the matchable word index at or after it.
     private var wordAt: [Int] = []
+    /// How much hearing each script word says about the position: long, rare words a lot; "the" very little.
+    private var weights: [Double] = []
 
     init(tokens: [Token]) {
         wordAt = Array(repeating: 0, count: tokens.count + 1)
         for (i, t) in tokens.enumerated() where !t.isComment && !t.normalized.isEmpty {
             words.append(t.normalized)
             tokenIndex.append(i)
+        }
+        var counts: [String: Int] = [:]
+        for w in words { counts[w, default: 0] += 1 }
+        weights = words.map { w in
+            let length = w.count >= 5 ? 1.2 : w.count == 4 ? 1.0 : w.count == 3 ? 0.55 : 0.25
+            let rarity = switch counts[w]! { case 1: 1.0; case 2: 0.85; case 3...4: 0.7; default: 0.5 }
+            return length * rarity
         }
         // wordAt[i] = first word whose token index >= i
         var j = 0
@@ -95,8 +104,6 @@ struct VoiceMatcher {
         let hi = min(words.count, cursor + max(ahead, 20))
         guard lo < hi else { return nil }
 
-        func weight(_ w: String) -> Double { w.count >= 5 ? 1.2 : w.count == 4 ? 1.0 : w.count == 3 ? 0.55 : 0.25 }
-
         var best: (score: Double, next: Int)?
         var runnerUp: (score: Double, next: Int)?
         for e in lo..<hi {
@@ -106,7 +113,7 @@ struct VoiceMatcher {
                 anchorIdx = a; break
             }
             guard let a = anchorIdx else { continue }
-            var score = weight(tail[a])
+            var score = weights[e]
             var matched = 1
             var j = e
             var i = a - 1
@@ -119,7 +126,7 @@ struct VoiceMatcher {
                     if Self.similar(tail[i], words[k]) { hit = k; break }
                     k -= 1
                 }
-                if let h = hit { score += weight(tail[i]); matched += 1; j = h; misses = 0 } else { misses += 1 }
+                if let h = hit { score += weights[h]; matched += 1; j = h; misses = 0 } else { misses += 1 }
                 i -= 1
             }
             guard matched >= 3 else { continue }
@@ -138,6 +145,37 @@ struct VoiceMatcher {
         // ambiguous: a repeated phrase elsewhere scores about the same
         if let r = runnerUp, r.score > b.score - 0.6 { return nil }
         return min(b.next, words.count)
+    }
+
+    /// If the speaker is repeating something just read rather than moving on to `next`, returns where in the
+    /// earlier text they are: their last words fit there better than the text leading up to `next`.
+    func reread(recent: [String], cursor: Int, next: Int?) -> (position: Int, words: Int, weight: Double)? {
+        guard recent.count >= 2, cursor > 1, let last = recent.last else { return nil }
+        let forward = next.map { support(for: recent, endingAt: $0 - 1, newFrom: cursor).weight } ?? 0
+        for end in stride(from: min(cursor, words.count) - 1, through: max(0, cursor - 60), by: -1)
+        where Self.similar(last, words[end]) {
+            let behind = support(for: recent, endingAt: end)
+            if behind.count >= 2 && behind.weight > forward + 0.1 { return (end + 1, behind.count, behind.weight) }
+        }
+        return nil
+    }
+
+    /// How much of an unbroken run the last spoken words make with the script, ending at word `end`.
+    /// With `newFrom`, one gap is allowed, but after it only words from there on count: having read the
+    /// earlier text says nothing about whether the speaker has moved past the gap.
+    private func support(for recent: [String], endingAt end: Int, newFrom: Int? = nil) -> (count: Int, weight: Double) {
+        var count = 0, weight = 0.0, i = end, gap = false
+        for spoken in recent.reversed() {
+            guard i >= 0, !gap || i >= newFrom! else { break }
+            if Self.similar(spoken, words[i]) {
+                count += 1; weight += weights[i]; i -= 1
+            } else if newFrom != nil, !gap {
+                gap = true
+            } else {
+                break
+            }
+        }
+        return (count, weight)
     }
 
     static func levenshtein(_ a: String, _ b: String) -> Int {
@@ -188,9 +226,14 @@ struct TranscriptAligner {
             let previous = st.recent.last
             st.recent.append(w)
             if st.recent.count > 10 { st.recent.removeFirst() }
-            if let r = matcher.advance(word: w, previous: previous, cursor: st.cursor, tentative: isLast) {
-                st.cursor = r
-            } else if let r = matcher.relocate(recent: st.recent, cursor: st.cursor, ahead: range, behind: behind) {
+            let step = matcher.advance(word: w, previous: previous, cursor: st.cursor, tentative: isLast)
+            let repeating = matcher.reread(recent: st.recent, cursor: st.cursor, next: step)
+            if let step, repeating == nil {
+                st.cursor = step
+            } else if behind > 2, let r = repeating, r.position < st.cursor, r.words >= 3, r.weight >= 1.5 {
+                st.cursor = r.position      // going back is allowed, and three words in a row is a clear repeat
+            } else if let r = matcher.relocate(recent: st.recent, cursor: st.cursor, ahead: range, behind: behind),
+                      r <= st.cursor || matcher.reread(recent: st.recent, cursor: st.cursor, next: r) == nil {
                 st.cursor = r
             }
             states.append(st)

@@ -21,7 +21,7 @@ struct HelpSettings: View {
         Form {
             Section("Your First Read") {
                 HelpItem(symbol: "1.circle", title: "Copy something",
-                         text: "Any text works: a talk, an email, notes from a meeting.")
+                         text: "Any text works: a talk, an email, notes from a meeting. Or click the folder to open a Word, PDF or Markdown file, or a PowerPoint file for its speaker notes.")
                 HelpItem(symbol: "2.circle", title: "Click the quotation mark in the menu bar",
                          text: "Then press Start from Clipboard. Can't find it? It may be tucked behind the notch; drag icons with ⌘ held to make room, or switch on the Dock icon in General.")
                 HelpItem(symbol: "3.circle", title: "Start talking",
@@ -55,6 +55,9 @@ struct HelpSettings: View {
 }
 
 struct AboutSettings: View {
+    @ObservedObject var updates = UpdateChecker.shared
+    @ObservedObject var store = PrefsStore.shared
+
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
@@ -73,6 +76,26 @@ struct AboutSettings: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+            }
+            Section("Updates") {
+                HStack {
+                    switch updates.state {
+                    case .available(let v): Label("Version \(v) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(Color.brand)
+                    case .current: Text("You have the latest version")
+                    case .checking: Text("Checking…")
+                    case .failed: Text("Couldn't reach GitHub")
+                    case .unknown: Text("Look for a newer version")
+                    }
+                    Spacer()
+                    if updates.newVersion != nil {
+                        Button("Download…") { updates.openDownloadPage() }
+                    } else {
+                        Button("Check Now") { updates.check() }.disabled(updates.state == .checking)
+                    }
+                }
+                DescribedRow(description: "Asks GitHub once a day. Nothing about you or your scripts is sent.") {
+                    Toggle("Check Automatically", isOn: $store.prefs.checkForUpdates).toggleStyle(.brand)
+                }
             }
             Section {
                 Button { SettingsWindowController.shared.show(page: .help) } label: {

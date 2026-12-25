@@ -72,6 +72,7 @@ struct PrompterView: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
         .environment(\.colorScheme, .dark)
+        .dropDestination(for: URL.self) { urls, _ in AppActions.drop(urls) }
         .ignoresSafeArea()
         .animation(.smooth(duration: 0.25), value: store.prefs.controlsHidden)
     }
@@ -159,6 +160,37 @@ struct LevelBars: View {
     }
 }
 
+/// The line above the controls; it fills up as the script is read.
+struct ProgressLine: View {
+    @ObservedObject var progress: ReadingProgress
+    let visible: Bool
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.1))
+                if visible { Capsule().fill(Color.brand).frame(width: g.size.width * progress.fraction) }
+            }
+        }
+        .frame(height: visible ? 2 : 0.5)
+        .animation(.easeOut(duration: 0.4), value: progress.fraction)
+        .accessibilityElement()
+        .accessibilityLabel("Script progress")
+        .accessibilityValue("\(Int(progress.fraction * 100)) percent")
+    }
+}
+
+struct TimeLeftLabel: View {
+    @ObservedObject var progress: ReadingProgress
+    var body: some View {
+        Text(progress.timeLeft)
+            .font(.system(size: 10.5).monospacedDigit())
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .fixedSize()
+            .help("Estimated from how fast you read")
+    }
+}
+
 struct PrompterDock: View {
     @ObservedObject var model: PrompterModel
     @ObservedObject var store = PrefsStore.shared
@@ -180,7 +212,8 @@ struct PrompterDock: View {
         .padding(.horizontal, 12)
         .frame(height: 50)
         .background(alignment: .top) {
-            Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5).padding(.horizontal, 12)
+            ProgressLine(progress: model.progress, visible: store.prefs.showProgress && !model.isEditing)
+                .padding(.horizontal, 12)
         }
     }
 
@@ -245,13 +278,16 @@ struct PrompterDock: View {
     @ViewBuilder private var rightSide: some View {
         if !model.isEditing {
             HStack(spacing: 6) {
-                // While listening, show the words being heard (like a live caption).
-                Text(model.isPlaying && mode == .voice && !model.heardWords.isEmpty ? "…" + model.heardWords : model.statusText)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .animation(.default, value: model.heardWords)
+                VStack(alignment: .trailing, spacing: 1) {
+                    // While listening, show the words being heard (like a live caption).
+                    Text(model.isPlaying && mode == .voice && !model.heardWords.isEmpty ? "…" + model.heardWords : model.statusText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .animation(.default, value: model.heardWords)
+                    if store.prefs.showProgress { TimeLeftLabel(progress: model.progress) }
+                }
                 if mode == .voice {
                     Menu {
                         LanguageMenuItems(model: model)

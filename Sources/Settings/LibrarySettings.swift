@@ -27,8 +27,12 @@ struct ScriptsSettings: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search scripts...", text: $search).textFieldStyle(.plain)
                     Button { AppActions.startFromClipboard() } label: {
-                        Label("Start from Clipboard", systemImage: "doc.on.clipboard")
+                        Label("From Clipboard", systemImage: "doc.on.clipboard")
                     }
+                    .fixedSize()
+                    .help("Start from Clipboard")
+                    Button { AppActions.chooseFile() } label: { Label("Open File…", systemImage: "folder") }
+                        .fixedSize()
                     Button(role: .destructive) { confirmDeleteAll = true } label: {
                         Label("Delete All", systemImage: "trash")
                     }
@@ -42,7 +46,7 @@ struct ScriptsSettings: View {
                 VStack(spacing: 8) {
                     Image(systemName: "doc.text").font(.system(size: 30)).foregroundStyle(.tertiary)
                     Text(search.isEmpty ? "No scripts yet" : "No results for \"\(search)\"").foregroundStyle(.secondary)
-                    if search.isEmpty { Footnote("Copy some text and press Start from Clipboard to add one.") }
+                    if search.isEmpty { Footnote("Copy some text and press Start from Clipboard, or drop a document here.") }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -55,6 +59,7 @@ struct ScriptsSettings: View {
                 .scrollContentBackground(.hidden)
             }
         }
+        .dropDestination(for: URL.self) { urls, _ in AppActions.drop(urls) }
         .alert("Delete All Scripts?", isPresented: $confirmDeleteAll) {
             Button("Delete All", role: .destructive) { library.deleteAll() }
             Button("Cancel", role: .cancel) {}

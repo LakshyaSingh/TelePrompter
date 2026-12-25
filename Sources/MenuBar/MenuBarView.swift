@@ -20,6 +20,41 @@ enum AppActions {
         launch(script)
     }
 
+    static func chooseFile() {
+        StatusController.shared.closePopover()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = DocumentImporter.contentTypes
+        panel.message = "Choose a script: Word, PDF, Markdown or text, or a PowerPoint file for its speaker notes."
+        panel.prompt = "Start"
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK, let url = panel.url { open(file: url) }
+    }
+
+    /// Reads the file in the background, then starts prompting.
+    static func open(file url: URL) {
+        Task.detached(priority: .userInitiated) {
+            let result = Result { try DocumentImporter.text(from: url) }
+            await MainActor.run {
+                switch result {
+                case .success(let text): start(text: text)
+                case .failure(let error):
+                    let a = NSAlert()
+                    a.messageText = "Couldn't open this file"
+                    a.informativeText = error.localizedDescription
+                    NSApp.activate(ignoringOtherApps: true)
+                    a.runModal()
+                }
+            }
+        }
+    }
+
+    /// Handles files dropped on one of our windows.
+    static func drop(_ urls: [URL]) -> Bool {
+        guard let url = urls.first(where: \.isFileURL) else { return false }
+        open(file: url)
+        return true
+    }
+
     static func launch(_ script: Script) {
         StatusController.shared.closePopover()
         PrompterWindowController.shared.open(script: script)
@@ -46,6 +81,7 @@ struct MenuBarView: View {
     @ObservedObject var store = PrefsStore.shared
     @ObservedObject var library = ScriptLibrary.shared
     @ObservedObject var model = PrompterModel.shared
+    @ObservedObject var updates = UpdateChecker.shared
 
     static let width: CGFloat = 332
 
@@ -53,15 +89,38 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            Button(action: AppActions.startFromClipboard) {
-                Label("Start from Clipboard", systemImage: "doc.on.clipboard.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity)
+            if let version = updates.newVersion {
+                Button { updates.openDownloadPage() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.brand)
+                        Text("Version \(version) is available").font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Text("Get It").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.brand.opacity(0.14)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.glassProminent)
-            .tint(.brand)
+
+            HStack(spacing: 8) {
+                Button(action: AppActions.startFromClipboard) {
+                    Label("Start from Clipboard", systemImage: "doc.on.clipboard.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.brand)
+                .help("Copy any text, then click to start prompting.")
+                Button(action: AppActions.chooseFile) {
+                    Image(systemName: "folder").font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.glass)
+                .help("Open a file: Word, PDF, PowerPoint notes, Markdown or text")
+                .accessibilityLabel("Open file")
+            }
             .controlSize(.extraLarge)
-            .help("Copy any text, then click to start prompting.")
 
             if visibleItems.contains(.scrollingMode) { ModePicker(mode: $store.prefs.style.mode) }
 
