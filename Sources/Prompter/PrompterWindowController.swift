@@ -4,6 +4,11 @@ import Combine
 
 final class PrompterPanel: NSPanel {
     var keyHandler: ((NSEvent) -> Bool)?
+    /// Lets the panel reach the very top of the screen; normally windows are kept below the menu bar.
+    var mayCoverMenuBar = false
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        mayCoverMenuBar ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func keyDown(with event: NSEvent) {
@@ -22,6 +27,14 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
     static let shared = PrompterWindowController()
 
     @Published private(set) var isFullScreen = false
+    /// Set while the prompter sits at the camera; nil when it floats.
+    @Published private(set) var placement: CameraPlacement?
+    /// How far it has come out of the camera area, 0...1. Animated by the view.
+    @Published private(set) var reveal = 1.0
+    @Published private(set) var contentShown = true
+    private var motion = 0      // identifies the latest open or close, so an older one doesn't finish late
+    private var floatingFrame: NSRect?
+    private var atCamera = false
     private var panel: PrompterPanel?
     private var frameBeforeFullScreen: NSRect?
     private var followTimer: Timer?
@@ -36,22 +49,28 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         prefs.$prefs.sink { [weak self] p in
             DispatchQueue.main.async { self?.apply(prefs: p) }
         }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in self?.placeAtCamera() }
+            .store(in: &cancellables)
     }
 
     func open(script: Script) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         model.open(script)
-        if !panel.isVisible {
+        if !panel.isVisible && !prefs.prefs.inNotch {
             panel.setFrame(initialFrame(), display: true)
         }
-        panel.orderFrontRegardless()
+        let arriving = !panel.isVisible || reveal < 1
         apply(prefs: prefs.prefs)
+        placeAtCamera()
+        if atCamera && arriving { emerge() } else { panel.orderFrontRegardless() }
     }
 
     func close() {
         saveFrame()
         model.close()
+        if atCamera && !isFullScreen && panel?.isVisible == true { retreat(); return }
         panel?.orderOut(nil)
         if isFullScreen { isFullScreen = false; frameBeforeFullScreen = nil }
     }
@@ -59,12 +78,13 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
     func toggleFullScreen() {
         guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
         if isFullScreen {
-            panel.setFrame(frameBeforeFullScreen ?? initialFrame(), display: true, animate: true)
             isFullScreen = false
+            if atCamera { placeAtCamera() } else { panel.setFrame(frameBeforeFullScreen ?? initialFrame(), display: true, animate: true) }
         } else {
             frameBeforeFullScreen = panel.frame
+            placement = nil
+            isFullScreen = true     // before the animation, which counts as a resize
             panel.setFrame(screen.frame, display: true, animate: true)
-            isFullScreen = true
         }
     }
 
@@ -72,11 +92,9 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
 
     private func makePanel() -> PrompterPanel {
         let p = PrompterPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 260),
-                              styleMask: [.titled, .resizable, .fullSizeContentView, .nonactivatingPanel],
+                              // Never changed afterwards: switching styles makes AppKit rebuild the view tree
+                              styleMask: [.borderless, .resizable, .nonactivatingPanel],
                               backing: .buffered, defer: false)
-        p.titlebarAppearsTransparent = true
-        p.titleVisibility = .hidden
-        [.closeButton, .miniaturizeButton, .zoomButton].forEach { p.standardWindowButton($0)?.isHidden = true }
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
@@ -98,6 +116,83 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         return p
     }
 
+    // MARK: At the camera
+
+    private func setAtCamera(_ on: Bool) {
+        guard let panel else { return }
+        if isFullScreen { isFullScreen = false; panel.setFrame(frameBeforeFullScreen ?? initialFrame(), display: false) }
+        if on && panel.isVisible { floatingFrame = panel.frame }
+        atCamera = on
+        panel.mayCoverMenuBar = on
+        panel.isMovable = !on
+        panel.isMovableByWindowBackground = !on
+        panel.level = on ? .statusBar : .floating
+        if on {
+            placeAtCamera()
+            if panel.isVisible { emerge() }
+        } else {
+            motion += 1
+            reveal = 1
+            contentShown = true
+            panel.hasShadow = true
+            placement = nil
+            panel.setFrame(floatingFrame ?? initialFrame(), display: true)
+        }
+    }
+
+    private func placeAtCamera() {
+        guard atCamera, !isFullScreen, let panel,
+              let place = CameraPlacement.current(body: CGSize(width: prefs.prefs.notchWidth, height: prefs.prefs.notchHeight)) else { return }
+        placement = place
+        panel.setFrame(place.frame, display: true)
+        panel.invalidateShadow()
+    }
+
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Comes out of the camera area: first the shape, then the text.
+    private func emerge() {
+        guard let panel else { return }
+        motion += 1
+        let current = motion
+        panel.hasShadow = false         // a window shadow can't keep up with a moving outline
+        contentShown = false
+        reveal = reduceMotion ? 1 : 0
+        panel.orderFrontRegardless()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.motion == current else { return }
+            withAnimation(.spring(duration: 0.62, bounce: 0)) { self.reveal = 1 }
+            withAnimation(.easeOut(duration: 0.22).delay(self.reduceMotion ? 0 : 0.34)) { self.contentShown = true }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
+            guard let self, self.motion == current else { return }
+            panel.hasShadow = true
+            panel.invalidateShadow()
+        }
+    }
+
+    /// Goes back into the camera area, then hides the window.
+    private func retreat() {
+        guard let panel else { return }
+        motion += 1
+        let current = motion
+        panel.hasShadow = false
+        withAnimation(.easeOut(duration: 0.12)) { contentShown = false }
+        if !reduceMotion { withAnimation(.easeIn(duration: 0.3).delay(0.05)) { reveal = 0 } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.14 : 0.37)) { [weak self] in
+            guard let self, self.motion == current else { return }
+            panel.orderOut(nil)
+        }
+    }
+
+    /// Keeps the new size, and centers the panel under the camera again.
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard atCamera, !isFullScreen, let panel else { return }
+        prefs.prefs.notchWidth = max(400, panel.frame.width)
+        prefs.prefs.notchHeight = max(140, panel.frame.height - (placement?.bodyTop ?? 0))
+        placeAtCamera()
+    }
+
     private func initialFrame() -> NSRect {
         if prefs.prefs.rememberFrame, let s = prefs.prefs.savedFrame {
             let r = NSRectFromString(s)
@@ -110,7 +205,7 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
     }
 
     private func saveFrame() {
-        guard let panel, prefs.prefs.rememberFrame, !isFullScreen, panel.isVisible else { return }
+        guard let panel, prefs.prefs.rememberFrame, !isFullScreen, !atCamera, panel.isVisible else { return }
         prefs.prefs.savedFrame = NSStringFromRect(panel.frame)
     }
 
@@ -126,6 +221,7 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
 
     private func apply(prefs p: Prefs) {
         guard let panel else { return }
+        if p.inNotch != atCamera { setAtCamera(p.inNotch) }
         panel.sharingType = p.hideFromCapture ? .none : .readOnly
         if p.followMouse && followTimer == nil {
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.followMouseStep() }
@@ -139,7 +235,7 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
 
     /// The prompter hangs just below the pointer. Hold Option to keep it still.
     private func followMouseStep() {
-        guard let panel, panel.isVisible, !isFullScreen, !model.isEditing else { return }
+        guard let panel, panel.isVisible, !isFullScreen, !atCamera, !model.isEditing else { return }
         if NSEvent.modifierFlags.contains(.option) { return }
         if NSEvent.pressedMouseButtons != 0 { return }
         let m = NSEvent.mouseLocation

@@ -87,11 +87,14 @@ struct GeneralSettings: View {
                 }
 
                 Section("Window & Dock") {
+                    DescribedRow(description: "Puts your script right under the camera, so you look almost straight into the lens. Drag the bottom or sides to resize it.") {
+                        Toggle(CameraPlacement.currentArea.settingTitle, isOn: $store.prefs.inNotch).toggleStyle(.brand)
+                    }
                     DescribedRow(description: "Opens where you left it. Has no effect while the prompter is following your pointer.") {
-                        Toggle("Reopen in the Same Place", isOn: $store.prefs.rememberFrame).toggleStyle(.brand)
+                        Toggle("Reopen in the Same Place", isOn: $store.prefs.rememberFrame).toggleStyle(.brand).disabled(store.prefs.inNotch)
                     }
                     DescribedRow(description: "Keeps the prompter just below your pointer. Hold ⌥ to freeze it, for example to reach a button. Turn on or off anywhere with \(HotKeys.followMouseDisplay).") {
-                        Toggle("Follow My Pointer", isOn: $store.prefs.followMouse).toggleStyle(.brand)
+                        Toggle("Follow My Pointer", isOn: $store.prefs.followMouse).toggleStyle(.brand).disabled(store.prefs.inNotch)
                     }
                     DescribedRow(description: "Shows a line that fills up as you read, and how long is left at your pace.") {
                         Toggle("Show Progress and Time Left", isOn: $store.prefs.showProgress).toggleStyle(.brand)

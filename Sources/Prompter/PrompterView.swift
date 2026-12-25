@@ -6,11 +6,13 @@ struct PrompterView: View {
     @ObservedObject var store = PrefsStore.shared
     @StateObject private var editorBox = EditorBox()
     @State private var hoveringBottom = false
-    var controller: PrompterWindowController
+    @ObservedObject var controller: PrompterWindowController
 
     static let cornerRadius: CGFloat = 22
     private var style: PrompterStyle { store.prefs.style }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous) }
+    /// Non-nil while the prompter sits at the camera.
+    private var placement: CameraPlacement? { controller.placement }
+    private var shape: PrompterShape { PrompterShape(placement: placement, reveal: controller.reveal, corner: Self.cornerRadius) }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -68,13 +70,25 @@ struct PrompterView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
+        .padding(.top, placement?.bodyTop ?? 0)
+        .opacity(controller.contentShown ? 1 : 0)
         .background { background }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        .overlay {
+            // a hairline edge, except where the panel should melt into the notch or menu bar
+            if hasEdge { shape.stroke(.white.opacity(0.24), lineWidth: 0.5).clipShape(shape).opacity(controller.contentShown ? 1 : 0) }
+        }
         .environment(\.colorScheme, .dark)
         .dropDestination(for: URL.self) { urls, _ in AppActions.drop(urls) }
         .ignoresSafeArea()
         .animation(.smooth(duration: 0.25), value: store.prefs.controlsHidden)
+    }
+
+    private var hasEdge: Bool {
+        switch placement?.area {
+        case nil, .island: true
+        case .notch, .some(.none): false
+        }
     }
 
     /// Softly fades text into the edges so lines glide in and out instead of being cut.
@@ -88,7 +102,11 @@ struct PrompterView: View {
     }
 
     @ViewBuilder private var background: some View {
-        if style.solidBackground {
+        if let placement {
+            // Black, like the camera housing it comes from; with a solid fill, only the part below is colored.
+            Color.black
+            if style.solidBackground { style.backgroundColor.color.padding(.top, placement.bodyTop).opacity(controller.contentShown ? 1 : 0) }
+        } else if style.solidBackground {
             style.backgroundColor.color.opacity(style.backgroundOpacity / 100)
         } else {
             ZStack {
@@ -276,7 +294,9 @@ struct PrompterDock: View {
     }
 
     @ViewBuilder private var rightSide: some View {
-        if !model.isEditing {
+        if model.isEditing {
+            Color.clear.frame(height: 1)     // keeps the buttons centered
+        } else {
             HStack(spacing: 6) {
                 VStack(alignment: .trailing, spacing: 1) {
                     // While listening, show the words being heard (like a live caption).

@@ -21,6 +21,7 @@ reword a sentence, and it stays with you. It lives in the menu bar and floats ju
 
 - **Follows your voice.** Each word dims as you say it. Skip a paragraph or go off script, and it finds you again after a few matching words.
 - **Private.** The prompter is hidden from screen sharing and recordings by default. Speech is recognized on your Mac whenever the language supports it.
+- **Right under the camera.** Opens out of the Dynamic Island or the notch, or hangs from the top of any other screen, so you look almost straight into the lens.
 - **Three ways to scroll.** Follow your *voice*, move with any *sound*, or roll at a *constant* speed.
 - **Quick to start.** Copy some text and press **Start from Clipboard**, or right-click selected text and choose **Services → Start TelePrompter**.
 - **Opens your files.** Word, PDF, Markdown, RTF and plain text, plus the speaker notes from a PowerPoint deck.

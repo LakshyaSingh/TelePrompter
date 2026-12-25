@@ -398,6 +398,7 @@ struct QuickToggleTile: View {
         switch item {
         case .backwardScrolling: $store.prefs.backwardScrolling
         case .voiceCommands: $store.prefs.voiceCommandsEnabled
+        case .notch: $store.prefs.inNotch
         case .followMouse: $store.prefs.followMouse
         case .startAtActiveLine: $store.prefs.style.startAtActiveLine
         case .pauseOnHover: $store.prefs.style.pauseOnHover
@@ -414,6 +415,7 @@ struct QuickToggleTile: View {
         case .voiceCommands: "Commands"
         case .startAtActiveLine: "Open Lower"
         case .pauseOnHover: "Hold on Hover"
+        case .notch: CameraPlacement.currentArea.tileTitle
         case .solidBackground: "Solid Fill"
         case .mirroring: "Flip Vertical"
         case .horizontalMirroring: "Flip Horizontal"

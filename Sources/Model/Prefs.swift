@@ -153,7 +153,7 @@ enum MenuBarItem: String, Codable, CaseIterable, Identifiable {
     case scrollingMode, speed, sensitivity, language, audioInput, inputLevel, backwardScrolling, voiceCommands
     // Quick settings section
     case presets, fontSize, lineSpacing, paragraphSpacing, sideMargins, activeLine, startAtActiveLine,
-         textAlignment, textDirection, fontColor, followMouse, pauseOnHover, solidBackground, mirroring, horizontalMirroring
+         textAlignment, textDirection, fontColor, notch, followMouse, pauseOnHover, solidBackground, mirroring, horizontalMirroring
 
     var id: String { rawValue }
     var title: String {
@@ -176,6 +176,7 @@ enum MenuBarItem: String, Codable, CaseIterable, Identifiable {
         case .textAlignment: "Text Alignment"
         case .textDirection: "Text Direction"
         case .fontColor: "Font Color"
+        case .notch: "Sit at the Camera"
         case .followMouse: "Follow Pointer"
         case .pauseOnHover: "Hold on Hover"
         case .solidBackground: "Solid Background"
@@ -203,6 +204,7 @@ enum MenuBarItem: String, Codable, CaseIterable, Identifiable {
         case .textAlignment: "text.alignleft"
         case .textDirection: "arrow.left.arrow.right"
         case .fontColor: "paintpalette"
+        case .notch: "camera.metering.center.weighted"
         case .followMouse: "cursorarrow.motionlines"
         case .pauseOnHover: "hand.raised"
         case .solidBackground: "rectangle.fill"
@@ -213,7 +215,7 @@ enum MenuBarItem: String, Codable, CaseIterable, Identifiable {
     /// Shown as an on/off tile in the popover rather than a row.
     var isToggle: Bool {
         switch self {
-        case .backwardScrolling, .voiceCommands, .startAtActiveLine, .followMouse, .pauseOnHover,
+        case .backwardScrolling, .voiceCommands, .startAtActiveLine, .notch, .followMouse, .pauseOnHover,
              .solidBackground, .mirroring, .horizontalMirroring: true
         default: false
         }
@@ -225,14 +227,15 @@ enum MenuBarItem: String, Codable, CaseIterable, Identifiable {
         case .voiceCommands: "Say a phrase to move around the script"
         case .presets: "Switch between saved looks"
         case .startAtActiveLine: "Begin further down the window"
+        case .notch: "Read from right under the lens"
         case .solidBackground: "Swap the glass for a plain color"
         case .horizontalMirroring: "For viewing in a mirror"
         default: nil
         }
     }
     static let scrollingSection: [MenuBarItem] = [.scrollingMode, .speed, .sensitivity, .language, .audioInput, .inputLevel, .backwardScrolling, .voiceCommands]
-    static let quickSection: [MenuBarItem] = [.presets, .fontSize, .lineSpacing, .paragraphSpacing, .sideMargins, .activeLine, .startAtActiveLine, .textAlignment, .textDirection, .fontColor, .followMouse, .pauseOnHover, .solidBackground, .mirroring, .horizontalMirroring]
-    static let defaults: Set<MenuBarItem> = [.scrollingMode, .speed, .sensitivity, .audioInput, .presets, .fontSize, .activeLine, .followMouse, .pauseOnHover, .solidBackground]
+    static let quickSection: [MenuBarItem] = [.presets, .fontSize, .lineSpacing, .paragraphSpacing, .sideMargins, .activeLine, .startAtActiveLine, .textAlignment, .textDirection, .fontColor, .notch, .followMouse, .pauseOnHover, .solidBackground, .mirroring, .horizontalMirroring]
+    static let defaults: Set<MenuBarItem> = [.scrollingMode, .speed, .sensitivity, .audioInput, .presets, .fontSize, .activeLine, .notch, .followMouse, .pauseOnHover, .solidBackground]
 }
 
 // MARK: - Appearance & scrolling settings (the part captured by presets)
@@ -282,6 +285,9 @@ struct Prefs: Codable, Equatable {
     var controlsHidden = false
     var didOnboard = false
     var showProgress = true
+    var inNotch = false
+    var notchWidth: Double = 480
+    var notchHeight: Double = 220        // below the camera
     var checkForUpdates = true
 }
 
@@ -313,7 +319,11 @@ final class PrefsStore: ObservableObject {
         else { return Prefs() }
         merge(&merged, stored)
         if let mergedData = try? JSONSerialization.data(withJSONObject: merged),
-           let p = try? JSONDecoder().decode(Prefs.self, from: mergedData) { return p }
+           var p = try? JSONDecoder().decode(Prefs.self, from: mergedData) {
+            // Added in 1.2: people who already chose their menu items should still discover it.
+            if stored["inNotch"] == nil { p.menuBarItems.insert(.notch) }
+            return p
+        }
         return Prefs()
     }
 

@@ -14,7 +14,7 @@ final class ReaderTextView: NSTextView {
     }
     override func mouseDragged(with event: NSEvent) {
         // let the window be dragged from the text area
-        if let down = downEvent {
+        if let down = downEvent, window?.isMovable == true {
             downEvent = nil
             downPoint = .init(x: -9999, y: -9999)
             window?.performDrag(with: down)
@@ -70,6 +70,7 @@ final class PrompterReaderView: NSView {
     private let readCommentAlpha: CGFloat = 0.2
     private var lastLayoutWidth: CGFloat = -1
     private var lastHeight: CGFloat = -1
+    private var textSize: NSSize = .zero      // what relayoutIfNeeded last set
 
     // Per-token geometry (in text container coordinates)
     private var tokenLineY: [CGFloat] = []
@@ -89,6 +90,7 @@ final class PrompterReaderView: NSView {
         textView.drawsBackground = false
         textView.isVerticallyResizable = false
         textView.isHorizontallyResizable = false
+        textView.autoresizingMask = []      // sized only in relayoutIfNeeded
         textView.textContainerInset = .zero
         container.lineFragmentPadding = 0
         container.widthTracksTextView = false
@@ -155,16 +157,23 @@ final class PrompterReaderView: NSView {
 
     private func relayoutIfNeeded(force: Bool) {
         let width = max(40, bounds.width - 2 * style.sideMargins)
-        guard force || width != lastLayoutWidth || bounds.height != lastHeight else { return }
+        guard force || width != lastLayoutWidth || bounds.height != lastHeight || textView.frame.size != textSize else { return }
         lastLayoutWidth = width
         lastHeight = bounds.height
         container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         layoutManager.ensureLayout(for: container)
         let used = layoutManager.usedRect(for: container)
         let pad = bounds.height
+        // The padding above the text depends on the window height. Shift by the difference, or the text
+        // would be out of view until it glided back after a resize.
+        let shift = pad - textView.textContainerInset.height
+        currentOffset += shift
+        manualOffset = manualOffset.map { $0 + shift }
         textView.textContainerInset = NSSize(width: style.sideMargins, height: pad)
         textView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: used.height + pad * 2)
+        textSize = textView.frame.size
         computeGeometry()
+        applyOffset()
     }
 
     private func computeGeometry() {
@@ -226,13 +235,17 @@ final class PrompterReaderView: NSView {
         } else {
             stepSpring(toward: target, dt: CGFloat(dt))
         }
+        applyOffset()
+        updateFades()
+    }
+
+    private func applyOffset() {
         // align to whole device pixels so glyphs don't shimmer while moving
         let scale = window?.backingScaleFactor ?? 2
         let y = (currentOffset * scale).rounded() / scale
         if scrollView.contentView.bounds.origin.y != y {
             scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: y))
         }
-        updateFades()
     }
 
     /// Critically damped spring: keeps momentum between word updates, so motion is one continuous glide
