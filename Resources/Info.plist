@@ -73,5 +73,15 @@
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Matches what you say to your script to keep your place.</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/LakshyaSingh/TelePrompter/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>rrNkkJX+9ZjVaB4x72KF6q0J1CCnuAXeOJ0Y1SfQ3zg=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

@@ -79,19 +79,15 @@ struct AboutSettings: View {
             }
             Section("Updates") {
                 HStack {
-                    switch updates.state {
-                    case .available(let v): Label("Version \(v) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(Color.brand)
-                    case .current: Text("You have the latest version")
-                    case .checking: Text("Checking…")
-                    case .failed: Text("Couldn't reach GitHub")
-                    case .unknown: Text("Look for a newer version")
+                    if let version = updates.newVersion {
+                        Label("Version \(version) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(Color.brand)
+                    } else if let date = updates.lastCheck {
+                        Text("Last checked \(date.formatted(.relative(presentation: .named)))")
+                    } else {
+                        Text("Look for a newer version")
                     }
                     Spacer()
-                    if updates.newVersion != nil {
-                        Button("Download…") { updates.openDownloadPage() }
-                    } else {
-                        Button("Check Now") { updates.check() }.disabled(updates.state == .checking)
-                    }
+                    Button(updates.newVersion == nil ? "Check Now" : "Update…") { updates.check() }
                 }
                 DescribedRow(description: "Asks GitHub once a day. Nothing about you or your scripts is sent.") {
                     Toggle("Check Automatically", isOn: $store.prefs.checkForUpdates).toggleStyle(.brand)

@@ -77,11 +77,4 @@ final class ImportTests: XCTestCase {
         XCTAssertThrowsError(try DocumentImporter.text(from: write("bad.pptx", Data("not a zip".utf8))))
         XCTAssertThrowsError(try DocumentImporter.text(from: write("bad.pdf", Data("nope".utf8))))
     }
-
-    func testVersions() {
-        XCTAssertTrue(AppVersion("v1.10.0")! > AppVersion("1.9.9")!)
-        XCTAssertTrue(AppVersion("1.1")! == AppVersion("1.1.0")!)
-        XCTAssertFalse(AppVersion("1.0.0")! > AppVersion("1.1.0")!)
-        XCTAssertNil(AppVersion("nightly")); XCTAssertNil(AppVersion(""))
-    }
 }

@@ -48,7 +48,9 @@ You only do steps 3 and 4 once. The warning appears because the app isn't notari
 Needs macOS 26 or later, on Apple silicon or Intel. macOS asks for microphone and speech recognition access the first
 time you use Voice.
 
-TelePrompter asks GitHub once a day whether there's a newer version. You can turn that off in **Settings → About**.
+TelePrompter checks once a day for a newer version, then downloads and installs it when you say so. You can turn the
+check off in **Settings → About**. If you have version 1.2 or earlier, download the new version from here one last time.
+macOS may ask for microphone and speech access again after an update.
 
 ## Using it
 

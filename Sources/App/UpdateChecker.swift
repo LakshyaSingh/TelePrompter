@@ -1,55 +1,39 @@
 import AppKit
 import Combine
+import Sparkle
 
-/// Asks GitHub once a day whether there's a newer release. It only looks; downloading is up to the user.
-final class UpdateChecker: ObservableObject {
+/// In-app updates: Sparkle downloads the new version from GitHub, checks its signature, swaps the app and relaunches it.
+/// The daily check never interrupts; it only shows a row in the menu and in Settings until someone clicks it.
+final class UpdateChecker: NSObject, ObservableObject {
     static let shared = UpdateChecker()
-    enum State: Equatable { case unknown, checking, current, available(String), failed }
 
-    @Published private(set) var state: State = .unknown
-    private static let latest = URL(string: "https://api.github.com/repos/LakshyaSingh/TelePrompter/releases/latest")!
-    private static let page = URL(string: "https://github.com/LakshyaSingh/TelePrompter/releases/latest")!
-    private static let lastCheckKey = "updates.lastCheck"
-    private var timer: Timer?
-
-    static var installedVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
-
-    var newVersion: String? { if case .available(let v) = state { v } else { nil } }
+    @Published private(set) var newVersion: String?
+    @Published private(set) var lastCheck: Date?
+    private lazy var controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
+    private var preference: AnyCancellable?
 
     func start() {
-        checkIfDue()
-        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
-        timer?.tolerance = 600
+        controller.startUpdater()
+        lastCheck = controller.updater.lastUpdateCheckDate
+        preference = PrefsStore.shared.$prefs.map(\.checkForUpdates).removeDuplicates().sink { [weak self] on in
+            self?.controller.updater.automaticallyChecksForUpdates = on
+        }
     }
 
-    private func checkIfDue() {
-        let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
-        guard PrefsStore.shared.prefs.checkForUpdates, Date().timeIntervalSince1970 - last > 86_400 else { return }
-        check()
-    }
+    /// Looks for an update, or brings the one already found to the front.
+    func check() { controller.checkForUpdates(nil) }
+}
 
-    func check() {
-        guard state != .checking else { return }
-        let before = state
-        state = .checking
-        var request = URLRequest(url: Self.latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("TelePrompter", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        URLSession(configuration: .ephemeral).dataTask(with: request) { [weak self] data, response, _ in
-            struct Release: Decodable { let tag_name: String }
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
-            let tag = ok ? data.flatMap { try? JSONDecoder().decode(Release.self, from: $0) }?.tag_name : nil
-            DispatchQueue.main.async {
-                guard let self else { return }
-                guard let tag, let found = AppVersion(tag), let mine = AppVersion(Self.installedVersion) else {
-                    if case .available = before { self.state = before } else { self.state = .failed }
-                    return
-                }
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
-                self.state = found > mine ? .available(tag.hasPrefix("v") ? String(tag.dropFirst()) : tag) : .current
-            }
-        }.resume()
+extension UpdateChecker: SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { newVersion = item.displayVersionString }
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) { newVersion = nil }
+    func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate item: SUAppcastItem, state: SPUUserUpdateState) {
+        if choice == .skip { newVersion = nil }
     }
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: Error?) { lastCheck = updater.lastUpdateCheckDate }
+}
 
-    func openDownloadPage() { NSWorkspace.shared.open(Self.page) }
+extension UpdateChecker: SPUStandardUserDriverDelegate {
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool { false }
 }

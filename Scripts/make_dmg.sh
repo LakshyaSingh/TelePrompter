@@ -1,8 +1,13 @@
 #!/bin/zsh
-# Builds a universal TelePrompter and packages it as dist.noindex/TelePrompter.dmg for a GitHub release.
+# Usage: Scripts/make_dmg.sh notes.md
+# Builds a universal TelePrompter and packages it for a GitHub release. Upload both files to the release tagged v<version>:
+#   dist.noindex/TelePrompter.dmg   what people download, and what the app downloads to update itself
+#   dist.noindex/appcast.xml        tells installed copies about this version; notes.md is shown in the update window
+# Raise MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.
 # Signed ad hoc on purpose: an Apple Development certificate would embed its owner's email in the download.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+NOTES="${1:?Pass a Markdown file with the release notes}"; [[ -s "$NOTES" ]]; NOTES="${NOTES:A}"
 OUT="$PWD/dist.noindex"; WORK=$(mktemp -d); VOL="TelePrompter"
 trap 'hdiutil detach "/Volumes/$VOL" -quiet 2>/dev/null || true; rm -rf "$WORK"' EXIT
 [[ -e "/Volumes/$VOL" ]] && { echo "Eject /Volumes/$VOL first."; exit 1; }
@@ -14,7 +19,11 @@ xcodebuild -project TelePrompter.xcodeproj -scheme TelePrompter -configuration R
 mkdir -p "$OUT" "$WORK/root/.background"
 ditto build.noindex/Dist/Build/Products/Release/TelePrompter.app "$WORK/root/TelePrompter.app"
 strip -S -x "$WORK/root/TelePrompter.app/Contents/MacOS/TelePrompter"   # debug info contains local folder names
-codesign --force --deep --sign - "$WORK/root/TelePrompter.app"     # also drops the debugging entitlement
+# Sign from the inside out. The XPC services are only for sandboxed apps, which this isn't.
+SPARKLE="$WORK/root/TelePrompter.app/Contents/Frameworks/Sparkle.framework"
+rm -rf "$SPARKLE/XPCServices" "$SPARKLE/Versions/B/XPCServices"
+codesign --force --sign - "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE"
+codesign --force --sign - "$WORK/root/TelePrompter.app"     # also drops the debugging entitlement
 codesign --verify --deep --strict "$WORK/root/TelePrompter.app"
 if grep -rqa "$HOME" "$WORK/root/TelePrompter.app"; then echo "Local paths found in the app, stopping."; exit 1; fi
 ln -s /Applications "$WORK/root/Applications"
@@ -48,3 +57,29 @@ sync; hdiutil detach "/Volumes/$VOL" -quiet
 rm -f "$OUT/TelePrompter.dmg"
 hdiutil convert "$WORK/rw.dmg" -quiet -format UDZO -imagekey zlib-level=9 -o "$OUT/TelePrompter.dmg"
 hdiutil verify "$OUT/TelePrompter.dmg" -quiet && ls -lh "$OUT/TelePrompter.dmg" | awk '{print $5}'
+
+# The update feed
+plist() { /usr/libexec/PlistBuddy -c "Print $1" "$WORK/root/TelePrompter.app/Contents/Info.plist"; }
+VERSION=$(plist CFBundleShortVersionString)
+SIGNATURE=$(build.noindex/Dist/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update --account teleprompter "$OUT/TelePrompter.dmg")
+[[ "$SIGNATURE" == *edSignature=* ]] || { echo "Couldn't sign the update."; exit 1; }
+cat > "$OUT/appcast.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>TelePrompter</title>
+    <item>
+      <title>$VERSION</title>
+      <pubDate>$(LC_ALL=C date "+%a, %d %b %Y %H:%M:%S %z")</pubDate>
+      <sparkle:version>$(plist CFBundleVersion)</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>$(plist LSMinimumSystemVersion)</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[
+$(cat "$NOTES")
+]]></description>
+      <enclosure url="https://github.com/LakshyaSingh/TelePrompter/releases/download/v$VERSION/TelePrompter.dmg" type="application/octet-stream" $SIGNATURE/>
+    </item>
+  </channel>
+</rss>
+XML
+xmllint --noout "$OUT/appcast.xml" && echo "Wrote appcast.xml for $VERSION"

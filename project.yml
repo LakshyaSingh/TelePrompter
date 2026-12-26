@@ -4,6 +4,10 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -12,8 +16,8 @@ settings:
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: NO
-    MARKETING_VERSION: "1.2.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "4"
 targets:
   TelePrompter:
     type: application
@@ -21,6 +25,8 @@ targets:
     sources:
       - Sources
       - Resources
+    dependencies:
+      - package: Sparkle
     info:
       path: Resources/Info.plist
       properties:
@@ -31,6 +37,12 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         LSUIElement: true
+        # In-app updates (Sparkle). The matching private key is in the login keychain, account "teleprompter".
+        SUFeedURL: https://github.com/LakshyaSingh/TelePrompter/releases/latest/download/appcast.xml
+        SUPublicEDKey: "rrNkkJX+9ZjVaB4x72KF6q0J1CCnuAXeOJ0Y1SfQ3zg="
+        SUEnableAutomaticChecks: true
+        SUAllowsAutomaticUpdates: false
+        SUVerifyUpdateBeforeExtraction: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: Script
             CFBundleTypeRole: Viewer
@@ -74,7 +86,6 @@ targets:
       - Sources/Prompter/ReadingPace.swift
       - Sources/Prompter/CameraPlacement.swift
       - Sources/Model/DocumentImporter.swift
-      - Sources/Model/AppVersion.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.local.TelePrompterTests

@@ -65,10 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showHelp(_ sender: Any?) { SettingsWindowController.shared.show(page: .help) }
     @objc func startFromClipboard(_ sender: Any?) { AppActions.startFromClipboard() }
     @objc func openFile(_ sender: Any?) { AppActions.chooseFile() }
-    @objc func checkForUpdates(_ sender: Any?) {
-        UpdateChecker.shared.check()
-        SettingsWindowController.shared.show(page: .about)
-    }
+    @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.shared.check() }
 }
 
 enum MainMenu {

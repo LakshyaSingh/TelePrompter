@@ -90,12 +90,12 @@ struct MenuBarView: View {
             header
 
             if let version = updates.newVersion {
-                Button { updates.openDownloadPage() } label: {
+                Button { updates.check() } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.brand)
                         Text("Version \(version) is available").font(.system(size: 12, weight: .medium))
                         Spacer()
-                        Text("Get It").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand)
+                        Text("Update").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.brand)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.brand.opacity(0.14)))
