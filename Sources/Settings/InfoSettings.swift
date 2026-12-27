@@ -26,6 +26,7 @@ struct HelpSettings: View {
                          text: "Then press Start from Clipboard. Can't find it? It may be tucked behind the notch; drag icons with ⌘ held to make room, or switch on the Dock icon in General.")
                 HelpItem(symbol: "3.circle", title: "Start talking",
                          text: "The script moves as you read. In a hurry, select text in another app, right-click it, and pick Start TelePrompter from Services.")
+                Button("Show the Welcome Again") { WelcomeWindowController.shared.show() }
             }
             Section("While You Read") {
                 HelpItem(symbol: "arrow.uturn.right", title: "Changing your mind is fine",

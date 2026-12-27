@@ -25,17 +25,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.setActivationPolicy(show ? .regular : .accessory)
         }.store(in: &cancellables)
 
-        // First launch: open the demo script so people can try it right away.
         if !PrefsStore.shared.prefs.didOnboard {
-            PrefsStore.shared.prefs.didOnboard = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                guard !PrompterModel.shared.hasScript else { return }   // opened with a file
-                PrompterWindowController.shared.open(script: DemoScript.script)
+                guard !PrompterModel.shared.hasScript else { return }   // opened with a file: welcome them next time
+                WelcomeWindowController.shared.show()
             }
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if WelcomeWindowController.shared.isShowing { WelcomeWindowController.shared.comeForward(); return true }
         SettingsWindowController.shared.show(page: nil)
         return true
     }

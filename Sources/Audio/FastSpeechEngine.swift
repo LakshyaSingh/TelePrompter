@@ -25,6 +25,23 @@ final class FastSpeechEngine {
     private var session = 0
     private var generation = 0
 
+    /// The speech model is being downloaded. Main thread only.
+    private(set) static var isPreparing = false
+
+    /// Downloads the speech model ahead of time if this Mac doesn't have it.
+    static func prepare(locale: Locale) {
+        Task {
+            guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { return }
+            let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [],
+                                                reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+            guard await AssetInventory.status(forModules: [transcriber]) != .installed,
+                  let request = try? await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else { return }
+            await MainActor.run { isPreparing = true }
+            try? await request.downloadAndInstall()
+            await MainActor.run { isPreparing = false }
+        }
+    }
+
     func start(locale: Locale) {
         stop()
         generation += 1

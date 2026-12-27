@@ -39,20 +39,23 @@ tell application "Finder"
     set current view of w to icon view
     set toolbar visible of w to false
     set statusbar visible of w to false
-    set bounds of w to {200, 140, 840, 568}
+    set bounds of w to {200, 140, 900, 622}     -- 700 × 450 plus the title bar
     set o to icon view options of w
     set arrangement of o to not arranged
-    set icon size of o to 112
+    set icon size of o to 128
     set text size of o to 13
     set background picture of o to file ".background:background.png"
-    set position of item "TelePrompter.app" to {170, 195}
-    set position of item "Applications" to {470, 195}
+    set position of item "TelePrompter.app" to {283, 206}     -- dmg_background.swift leaves room for these two
+    set position of item "Applications" to {553, 206}
     update without registering applications
     delay 1
     close
   end tell
 end tell
 OSA
+# The disk gets the app's icon. Last, because hdiutil create leaves this file out and Finder's layout step removes it.
+cp "/Volumes/$VOL/TelePrompter.app/Contents/Resources/AppIcon.icns" "/Volumes/$VOL/.VolumeIcon.icns"
+SetFile -a C "/Volumes/$VOL"
 sync; hdiutil detach "/Volumes/$VOL" -quiet
 rm -f "$OUT/TelePrompter.dmg"
 hdiutil convert "$WORK/rw.dmg" -quiet -format UDZO -imagekey zlib-level=9 -o "$OUT/TelePrompter.dmg"

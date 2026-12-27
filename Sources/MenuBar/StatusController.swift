@@ -52,7 +52,16 @@ final class StatusController: NSObject {
         return img
     }
 
+    /// Where the icon is on screen, or nil when a full menu bar or the notch hides it.
+    var iconFrame: NSRect? {
+        guard let window = item?.button?.window, window.isVisible, window.occlusionState.contains(.visible),
+              let screen = window.screen, screen.frame.contains(window.frame) else { return nil }
+        if let right = screen.auxiliaryTopRightArea, window.frame.minX < right.minX { return nil }
+        return window.frame
+    }
+
     @objc private func toggle(_ sender: NSStatusBarButton) {
+        WelcomeWindowController.shared.finish()      // finding the icon is the last thing it teaches
         if popover.isShown {
             popover.performClose(sender)
         } else {

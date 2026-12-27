@@ -45,8 +45,8 @@ reword a sentence, and it stays with you. It lives in the menu bar and floats ju
 
 You only do steps 3 and 4 once. The warning appears because the app isn't notarized by Apple.
 
-Needs macOS 26 or later, on Apple silicon or Intel. macOS asks for microphone and speech recognition access the first
-time you use Voice.
+Needs macOS 26 or later, on Apple silicon or Intel. A short welcome sets up microphone and
+speech recognition access the first time you open it.
 
 TelePrompter checks once a day for a newer version, then downloads and installs it when you say so. You can turn the
 check off in **Settings → About**. If you have version 1.2 or earlier, download the new version from here one last time.
