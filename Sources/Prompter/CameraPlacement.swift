@@ -35,6 +35,16 @@ struct CameraPlacement: Equatable {
     let frame: NSRect           // the window, on screen
     let bodyTop: CGFloat        // where the prompter itself starts, measured down from the window's top
     let origin: CGSize          // size of the spot at the window's top center that it emerges from
+    let margin: CGFloat         // clear space left, right and below, for the shadow and the bounce
+
+    static let islandCorner: CGFloat = 32
+    /// Where the open card's top edge is: level with the island's.
+    var cardTop: CGFloat { (origin.height * 0.15).rounded() }
+    /// The island as drawn, a bit smaller than the area macOS says to avoid.
+    var island: CGRect {
+        let window = frame.width
+        return CGRect(x: (window - origin.width) / 2, y: origin.height * 0.25, width: origin.width, height: origin.height * 0.68)
+    }
 
     init(screen: NSRect, area: CameraArea, menuBar: CGFloat, body: CGSize) {
         self.area = area
@@ -43,17 +53,21 @@ struct CameraPlacement: Equatable {
         var top = screen.maxY
         switch area {
         case .island(let c):
-            bodyTop = max(menuBar, c.height) + 6    // a card just below the menu bar; the island can widen above it
+            bodyTop = c.height                      // the island becomes the card, so text starts right under it
             origin = c
+            margin = 44
         case .notch(let c):
             bodyTop = c.height                      // joined to the notch
             origin = c
+            margin = 0
         case .none:
             bodyTop = 0
             origin = CGSize(width: width, height: 0)
+            margin = 0
             top -= menuBar
         }
-        frame = NSRect(x: (screen.midX - width / 2).rounded(), y: top - bodyTop - height, width: width, height: bodyTop + height)
+        frame = NSRect(x: (screen.midX - width / 2).rounded() - margin, y: top - bodyTop - height - margin,
+                       width: width + margin * 2, height: bodyTop + height + margin)
     }
 
     /// The narrowest camera area seen on each display. The island widens while the microphone is on,
@@ -99,7 +113,7 @@ struct PrompterShape: Shape {
         guard let placement else { return RoundedRectangle(cornerRadius: corner, style: .continuous).path(in: r) }
         let t = min(1, max(0, reveal))
         switch placement.area {
-        case .island: return drop(placement, t, r)
+        case .island: return grow(placement, r)
         case .notch: return spill(placement, t, r)
         case .none: return unroll(t, r)
         }
@@ -112,30 +126,18 @@ struct PrompterShape: Shape {
         return x * x * (3 - 2 * x)
     }
 
-    /// Island: a drop stretches down, its thread thins and lets go, and it spreads into a card.
-    private func drop(_ p: CameraPlacement, _ t: Double, _ r: CGRect) -> Path {
-        // Starts slightly inside the island, so nothing shows until it moves
-        let pill = CGRect(x: r.midX - p.origin.width / 2, y: r.minY, width: p.origin.width, height: p.origin.height).insetBy(dx: 8, dy: 8)
-        let top = mix(pill.minY, r.minY + p.bodyTop, stage(t, 0, 0.5))
-        let bottom = max(top + pill.height * 0.9, mix(pill.maxY, r.maxY, stage(t, 0.05, 1)))
-        let width = mix(pill.width, r.width, stage(t, 0.2, 1))
-        let card = CGRect(x: r.midX - width / 2, y: top, width: width, height: bottom - top)
-        var path = RoundedRectangle(cornerRadius: min(mix(pill.height / 2, corner, stage(t, 0.3, 1)), card.height / 2), style: .continuous).path(in: card)
-
-        let hold = 1 - stage(t, 0.35, 0.65)         // how much the thread still holds on
-        if hold > 0.02, card.minY > pill.midY {
-            let y0 = pill.midY, y1 = card.minY + 10, waist = pill.width / 2 * hold
-            let wide = pill.width / 2, foot = min(card.width / 2, wide + 14 * hold), mid = (pill.maxY + card.minY) / 2
-            var thread = Path()
-            thread.move(to: CGPoint(x: r.midX - wide, y: y0))
-            thread.addQuadCurve(to: CGPoint(x: r.midX - waist, y: mid), control: CGPoint(x: r.midX - waist, y: pill.maxY))
-            thread.addQuadCurve(to: CGPoint(x: r.midX - foot, y: y1), control: CGPoint(x: r.midX - waist, y: card.minY))
-            thread.addLine(to: CGPoint(x: r.midX + foot, y: y1))
-            thread.addQuadCurve(to: CGPoint(x: r.midX + waist, y: mid), control: CGPoint(x: r.midX + waist, y: card.minY))
-            thread.addQuadCurve(to: CGPoint(x: r.midX + wide, y: y0), control: CGPoint(x: r.midX + waist, y: pill.maxY))
-            thread.closeSubpath()
-            path = path.union(thread).union(Capsule().path(in: pill))
-        }
+    /// Island: the island itself grows into the panel, held at the top, the way Spotlight opens on a Mac with one.
+    /// The spring may carry it briefly past its final size.
+    private func grow(_ p: CameraPlacement, _ r: CGRect) -> Path {
+        // At rest it hides exactly behind the island, which macOS draws on top
+        let pill = p.island.insetBy(dx: 1, dy: 1), open = max(0, reveal)
+        let width = mix(pill.width, r.width - p.margin * 2, open)
+        let top = mix(pill.minY, p.cardTop, min(1, open)), bottom = mix(pill.maxY, r.height - p.margin, open)
+        let card = CGRect(x: r.midX - width / 2, y: r.minY + top, width: width, height: max(pill.height, bottom - top))
+        var path = RoundedRectangle(cornerRadius: min(CameraPlacement.islandCorner, card.height / 2), style: .continuous).path(in: card)
+        // An empty second piece. SwiftUI draws a lone rounded rectangle with a faster layer that gets out of step while it animates.
+        path.move(to: CGPoint(x: card.midX, y: card.midY))
+        path.closeSubpath()
         return path
     }
 

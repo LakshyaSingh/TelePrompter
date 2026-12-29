@@ -79,10 +79,12 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         guard let panel, let screen = panel.screen ?? NSScreen.main else { return }
         if isFullScreen {
             isFullScreen = false
-            if atCamera { placeAtCamera() } else { panel.setFrame(frameBeforeFullScreen ?? initialFrame(), display: true, animate: true) }
+            if atCamera { placeAtCamera(); panel.hasShadow = !isIsland } else { panel.setFrame(frameBeforeFullScreen ?? initialFrame(), display: true, animate: true) }
         } else {
             frameBeforeFullScreen = panel.frame
             placement = nil
+            limitSize(of: panel, to: nil)
+            panel.hasShadow = true
             isFullScreen = true     // before the animation, which counts as a resize
             panel.setFrame(screen.frame, display: true, animate: true)
         }
@@ -133,8 +135,10 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         } else {
             motion += 1
             reveal = 1
+            retreating = false
             contentShown = true
             panel.hasShadow = true
+            limitSize(of: panel, to: nil)
             placement = nil
             panel.setFrame(floatingFrame ?? initialFrame(), display: true)
         }
@@ -144,11 +148,30 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         guard atCamera, !isFullScreen, let panel,
               let place = CameraPlacement.current(body: CGSize(width: prefs.prefs.notchWidth, height: prefs.prefs.notchHeight)) else { return }
         placement = place
+        limitSize(of: panel, to: isIsland ? place.frame.size : nil)
         panel.setFrame(place.frame, display: true)
         panel.invalidateShadow()
     }
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    private var retreating = false
+    private var isIsland: Bool { if case .island = placement?.area { true } else { false } }
+
+    /// At an island the window is larger than the card, so the card's own edges resize it and the window's don't.
+    private func limitSize(of panel: NSPanel, to size: NSSize?) {
+        panel.minSize = size ?? NSSize(width: 300, height: 140)
+        panel.maxSize = size ?? NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+    }
+
+    /// Called while an edge of the card is dragged. It stays centered under the camera.
+    func resizeAtIsland(to size: CGSize) {
+        guard atCamera, !isFullScreen, let screen = panel?.screen else { return }
+        prefs.prefs.notchWidth = min(max(400, size.width), screen.frame.width - 40)
+        prefs.prefs.notchHeight = min(max(140, size.height), screen.frame.height * 0.8)
+        placeAtCamera()
+    }
+    var cameraSize: CGSize { CGSize(width: prefs.prefs.notchWidth, height: prefs.prefs.notchHeight) }
 
     /// Comes out of the camera area: first the shape, then the text.
     private func emerge() {
@@ -156,16 +179,25 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         motion += 1
         let current = motion
         panel.hasShadow = false         // a window shadow can't keep up with a moving outline
-        contentShown = false
-        reveal = reduceMotion ? 1 : 0
+        if !retreating || !isIsland {   // reopened while closing: carry on from where it is
+            contentShown = false
+            reveal = reduceMotion ? 1 : 0
+        }
+        retreating = false
         panel.orderFrontRegardless()
         DispatchQueue.main.async { [weak self] in
             guard let self, self.motion == current else { return }
+            if self.isIsland {
+                // Measured from Spotlight opening out of the island
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.74)) { self.reveal = 1 }
+                withAnimation(.easeOut(duration: 0.24).delay(self.reduceMotion ? 0 : 0.06)) { self.contentShown = true }
+                return
+            }
             withAnimation(.spring(duration: 0.62, bounce: 0)) { self.reveal = 1 }
             withAnimation(.easeOut(duration: 0.22).delay(self.reduceMotion ? 0 : 0.34)) { self.contentShown = true }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
-            guard let self, self.motion == current else { return }
+            guard let self, self.motion == current, !self.isIsland else { return }     // the island's card draws its own
             panel.hasShadow = true
             panel.invalidateShadow()
         }
@@ -177,17 +209,24 @@ final class PrompterWindowController: NSObject, ObservableObject, NSWindowDelega
         motion += 1
         let current = motion
         panel.hasShadow = false
-        withAnimation(.easeOut(duration: 0.12)) { contentShown = false }
-        if !reduceMotion { withAnimation(.easeIn(duration: 0.3).delay(0.05)) { reveal = 0 } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.14 : 0.37)) { [weak self] in
+        retreating = true
+        if isIsland {
+            withAnimation(.easeOut(duration: 0.17)) { contentShown = false }
+            if !reduceMotion { withAnimation(.spring(response: 0.32, dampingFraction: 0.92)) { reveal = 0 } }
+        } else {
+            withAnimation(.easeOut(duration: 0.12)) { contentShown = false }
+            if !reduceMotion { withAnimation(.easeIn(duration: 0.3).delay(0.05)) { reveal = 0 } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.18 : 0.37)) { [weak self] in
             guard let self, self.motion == current else { return }
+            self.retreating = false
             panel.orderOut(nil)
         }
     }
 
     /// Keeps the new size, and centers the panel under the camera again.
     func windowDidEndLiveResize(_ notification: Notification) {
-        guard atCamera, !isFullScreen, let panel else { return }
+        guard atCamera, !isFullScreen, !isIsland, let panel else { return }
         prefs.prefs.notchWidth = max(400, panel.frame.width)
         prefs.prefs.notchHeight = max(140, panel.frame.height - (placement?.bodyTop ?? 0))
         placeAtCamera()

@@ -15,8 +15,8 @@ final class CameraTests: XCTestCase {
 
     func testPlacements() {
         let island = CameraPlacement(screen: mac, area: .island(islandSize), menuBar: 45, body: body)
-        XCTAssertEqual(island.bodyTop, 51)                              // clear of the menu bar
-        XCTAssertEqual(island.frame, NSRect(x: 516, y: 722, width: 480, height: 271))
+        XCTAssertEqual(island.bodyTop, 40)                              // text starts right under the island
+        XCTAssertEqual(island.frame, NSRect(x: 472, y: 689, width: 568, height: 304))     // with room for the shadow
         let notch = CameraPlacement(screen: mac, area: .notch(notchSize), menuBar: 33, body: body)
         XCTAssertEqual(notch.bodyTop, 32)                               // joined to the notch
         XCTAssertEqual(notch.frame.maxY, mac.maxY)
@@ -32,13 +32,19 @@ final class CameraTests: XCTestCase {
         return (PrompterShape(placement: p, reveal: t, corner: 22).path(in: r), r)
     }
 
-    func testIslandStartsHiddenAndEndsAsASeparateCard() {
+    func testIslandGrowsIntoTheCard() {
         let start = outline(.island(islandSize), 0).0.boundingRect
-        XCTAssertGreaterThan(start.minY, 0); XCTAssertLessThan(start.maxY, 40); XCTAssertLessThan(start.width, 59)
-        let (end, r) = outline(.island(islandSize), 1)
-        XCTAssertEqual(end.boundingRect, CGRect(x: 0, y: 51, width: 480, height: 220))
-        XCTAssertFalse(end.contains(CGPoint(x: r.midX, y: 20)))         // the island and menu bar stay free
-        XCTAssertTrue(outline(.island(islandSize), 0.35).0.contains(CGPoint(x: r.midX, y: 40)))   // still attached halfway
+        XCTAssertGreaterThan(start.minY, 8); XCTAssertLessThan(start.maxY, 40); XCTAssertLessThan(start.width, 59)
+        let end = outline(.island(islandSize), 1).0.boundingRect
+        XCTAssertEqual(end, CGRect(x: 44, y: 6, width: 480, height: 254))
+        for t in [0, 0.1, 0.5, 1] {         // the island is always part of it, and it stays centered
+            let (path, r) = outline(.island(islandSize), t)
+            XCTAssertTrue(path.contains(CGPoint(x: r.midX, y: 24)), "\(t)"); XCTAssertEqual(path.boundingRect.midX, r.midX, accuracy: 0.01)
+        }
+    }
+    func testIslandBounceFitsInTheWindow() {
+        let (path, r) = outline(.island(islandSize), 1.04)
+        XCTAssertGreaterThan(path.boundingRect.width, 480); XCTAssertTrue(r.contains(path.boundingRect))
     }
     func testNotchStaysConnected() {
         for t in [0.2, 0.5, 1.0] {

@@ -13,6 +13,12 @@ struct PrompterView: View {
     /// Non-nil while the prompter sits at the camera.
     private var placement: CameraPlacement? { controller.placement }
     private var shape: PrompterShape { PrompterShape(placement: placement, reveal: controller.reveal, corner: Self.cornerRadius) }
+    private var islandScale: Double {
+        guard isIsland, let p = placement else { return 1 }
+        let start = p.island.width / (p.frame.width - p.margin * 2)
+        return start + (1 - start) * controller.reveal
+    }
+    private var isIsland: Bool { if case .island = placement?.area { true } else { false } }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -71,12 +77,24 @@ struct PrompterView: View {
             }
         }
         .padding(.top, placement?.bodyTop ?? 0)
+        .padding([.horizontal, .bottom], placement?.margin ?? 0)
+        // Out of an island, the text arrives small and soft, as wide as the card, and sharpens as it grows
+        .scaleEffect(islandScale, anchor: UnitPoint(x: 0.5, y: 0.02))
+        .blur(radius: isIsland && !controller.contentShown ? 9 : 0)
         .opacity(controller.contentShown ? 1 : 0)
         .background { background }
         .clipShape(shape)
+        .background { if isIsland { shape.fill(.black).shadow(color: .black.opacity(0.42 * min(1, max(0, controller.reveal))), radius: 15, y: 7) } }
+        .overlay { if isIsland, let placement { IslandResizeEdges(placement: placement, controller: controller) } }
         .overlay {
             // a hairline edge, except where the panel should melt into the notch or menu bar
-            if hasEdge { shape.stroke(.white.opacity(0.24), lineWidth: 0.5).clipShape(shape).opacity(controller.contentShown ? 1 : 0) }
+            if isIsland {
+                // light catches the lower edge only; the top is one with the island
+                shape.stroke(LinearGradient(colors: [.clear, .clear, .white.opacity(0.34)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    .clipShape(shape).opacity(controller.reveal).allowsHitTesting(false)
+            } else if hasEdge {
+                shape.stroke(.white.opacity(0.24), lineWidth: 0.5).clipShape(shape).allowsHitTesting(false)
+            }
         }
         .environment(\.colorScheme, .dark)
         .dropDestination(for: URL.self) { urls, _ in AppActions.drop(urls) }
@@ -86,8 +104,8 @@ struct PrompterView: View {
 
     private var hasEdge: Bool {
         switch placement?.area {
-        case nil, .island: true
-        case .notch, .some(.none): false
+        case nil: true
+        case .island, .notch, .some(.none): false
         }
     }
 
@@ -101,11 +119,25 @@ struct PrompterView: View {
         ], startPoint: .top, endPoint: .bottom)
     }
 
+    /// Black around the island, then a hint lighter toward the bottom, or the chosen color with a solid fill.
+    private var islandFill: LinearGradient {
+        guard style.solidBackground, let placement else {
+            return LinearGradient(colors: [.black, .black, Color(white: 0.09)], startPoint: .top, endPoint: .bottom)
+        }
+        let edge = placement.bodyTop / placement.frame.height
+        return LinearGradient(stops: [.init(color: .black, location: edge * 0.85), .init(color: style.backgroundColor.color, location: edge * 1.25)],
+                              startPoint: .top, endPoint: .bottom)
+    }
+
     @ViewBuilder private var background: some View {
         if let placement {
             // Black, like the camera housing it comes from; with a solid fill, only the part below is colored.
-            Color.black
-            if style.solidBackground { style.backgroundColor.color.padding(.top, placement.bodyTop).opacity(controller.contentShown ? 1 : 0) }
+            if isIsland {
+                islandFill
+            } else {
+                Color.black
+                if style.solidBackground { style.backgroundColor.color.padding(.top, placement.bodyTop).opacity(controller.contentShown ? 1 : 0) }
+            }
         } else if style.solidBackground {
             style.backgroundColor.color.opacity(style.backgroundOpacity / 100)
         } else {
@@ -115,6 +147,42 @@ struct PrompterView: View {
                 LinearGradient(colors: [.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center)
             }
         }
+    }
+}
+
+/// Strips along the card's left, right and bottom edges that resize it. The window itself is larger than the card.
+private struct IslandResizeEdges: View {
+    let placement: CameraPlacement
+    let controller: PrompterWindowController
+    @State private var start: CGSize?
+    @State private var grab: NSPoint?
+
+    var body: some View {
+        ZStack {
+            edge(.leading, x: -2, y: 0).frame(maxWidth: .infinity, alignment: .leading)
+            edge(.trailing, x: 2, y: 0).frame(maxWidth: .infinity, alignment: .trailing)
+            edge(.bottom, x: 0, y: 1).frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .padding(.top, placement.bodyTop)
+        .padding([.horizontal, .bottom], placement.margin)
+    }
+
+    private func edge(_ side: FrameResizePosition, x: CGFloat, y: CGFloat) -> some View {
+        Color.clear
+            .frame(width: x == 0 ? nil : 6, height: y == 0 ? nil : 6)
+            .contentShape(Rectangle())
+            .pointerStyle(.frameResize(position: side))
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { _ in
+                    let from = start ?? controller.cameraSize
+                    start = from
+                    // Screen coordinates: the window moves under the pointer while it resizes
+                    let now = NSEvent.mouseLocation
+                    let origin = grab ?? now
+                    if grab == nil { grab = now }
+                    controller.resizeAtIsland(to: CGSize(width: from.width + (now.x - origin.x) * x, height: from.height - (now.y - origin.y) * y))
+                }
+                .onEnded { _ in start = nil; grab = nil })
     }
 }
 
