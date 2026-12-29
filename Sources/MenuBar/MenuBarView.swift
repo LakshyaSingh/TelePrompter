@@ -324,8 +324,7 @@ struct QuickControlRow: View {
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 .frame(width: 18)
             Text(item.title).font(.system(size: 12.5)).fixedSize()
-            Spacer(minLength: 0)
-            control.frame(maxWidth: 156, alignment: .trailing)
+            control.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(minHeight: 22)
         .controlSize(.small)
@@ -339,30 +338,25 @@ struct QuickControlRow: View {
         case .sensitivity:
             CompactSlider(value: s.sensitivity, range: 0...100, step: 1, format: { "\(Int($0))%" })
         case .language:
-            Picker("", selection: Binding(get: { store.prefs.language }, set: { model.setLanguage($0) })) {
-                Text("Automatic").tag("auto")
-                Divider()
-                ForEach(Languages.supported, id: \.identifier) { Text(Languages.displayName($0)).tag($0.identifier) }
-            }.labelsHidden().pickerStyle(.menu)
-        case .audioInput:
-            Picker("", selection: $store.prefs.audioDeviceUID) {
-                Text("System Default").tag("")
-                Divider()
-                ForEach(AudioDevices.inputDevices()) { Text($0.name).tag($0.uid) }
-            }.labelsHidden().pickerStyle(.menu)
-        case .inputLevel:
-            LiveLevelMeter(meter: model.audio.meter)
-        case .presets:
-            Picker("", selection: Binding<UUID?>(
-                get: { presets.presets.first { $0.style == store.prefs.style }?.id },
-                set: { id in
-                    if let id, let p = presets.presets.first(where: { $0.id == id }) { presets.apply(p) }
-                })) {
-                Text("Custom").tag(UUID?.none)
-                Divider()
-                ForEach(presets.presets) { Text($0.name).tag(Optional($0.id)) }
+            ValueMenu(title: item.title, value: store.prefs.language == "auto" ? "Automatic" : Languages.displayName(Locale(identifier: store.prefs.language))) {
+                LanguageMenuItems(model: model)
             }
-            .labelsHidden().pickerStyle(.menu)
+        case .audioInput:
+            ValueMenu(title: item.title, value: AudioDevices.device(uid: store.prefs.audioDeviceUID)?.name ?? "System Default") { MicrophoneMenuItems() }
+        case .inputLevel:
+            LiveLevelMeter(meter: model.audio.meter).frame(width: CompactSlider.width)
+        case .presets:
+            let current = presets.presets.first { $0.style == store.prefs.style }
+            ValueMenu(title: item.title, value: current?.name ?? "Custom") {
+                Picker("Presets", selection: Binding<UUID?>(
+                    get: { current?.id },
+                    set: { id in
+                        if let id, let p = presets.presets.first(where: { $0.id == id }) { presets.apply(p) }
+                    })) {
+                    ForEach(presets.presets) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
         case .fontSize:
             CompactSlider(value: s.fontSize, range: 10...160, step: 1, format: { "\(Int($0)) pt" })
         case .lineSpacing:
@@ -378,8 +372,10 @@ struct QuickControlRow: View {
                 ForEach(AlignmentChoice.allCases) { Image(systemName: $0.symbol).tag($0) }
             }.pickerStyle(.segmented).labelsHidden().fixedSize().tint(.brand)
         case .textDirection:
-            Picker("", selection: s.textDirection) { ForEach(TextDirectionChoice.allCases) { Text($0.title).tag($0) } }
-                .labelsHidden().fixedSize()
+            ValueMenu(title: item.title, value: store.prefs.style.textDirection.title) {
+                Picker("Text Direction", selection: s.textDirection) { ForEach(TextDirectionChoice.allCases) { Text($0.title).tag($0) } }
+                    .pickerStyle(.inline).labelsHidden()
+            }
         case .fontColor:
             FontColorPicker(color: s.fontColor)
         default:
@@ -465,7 +461,32 @@ struct QuickToggleTile: View {
     }
 }
 
+/// The current choice and a small arrow, only as wide as its text. A standard pop-up button is as wide as its longest choice.
+struct ValueMenu<Items: View>: View {
+    let title: String, value: String
+    @ViewBuilder var items: Items
+    @State private var hover = false
+    var body: some View {
+        Menu { items } label: {
+            HStack(spacing: 5) {
+                Text(value).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 7).frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(hover ? 0.1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .padding(.trailing, -7)     // the arrow lines up with the values below it
+        .onHover { hover = $0 }
+        .help(value)
+        .accessibilityLabel(title).accessibilityValue(value)
+    }
+}
+
 struct CompactSlider: View {
+    /// The same for every row, so the sliders line up. Leaves room for the longest title, Paragraph Spacing.
+    static let width: CGFloat = 132
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
@@ -476,6 +497,7 @@ struct CompactSlider: View {
             Text(format(value)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width: 46, alignment: .trailing)
         }
+        .frame(width: Self.width)
     }
 }
 
