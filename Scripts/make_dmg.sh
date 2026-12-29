@@ -4,7 +4,9 @@
 #   dist.noindex/TelePrompter.dmg   what people download, and what the app downloads to update itself
 #   dist.noindex/appcast.xml        tells installed copies about this version; notes.md is shown in the update window
 # Raise MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml first.
-# Signed ad hoc on purpose: an Apple Development certificate would embed its owner's email in the download.
+# Signed with the self-made certificate "TelePrompter Signing", always the same one: macOS then sees every version as the
+# same app and keeps its microphone and speech permissions. (An Apple Development certificate would embed its owner's email.)
+# It lives in ~/Library/Keychains/teleprompter-signing.keychain-db; that keychain's password is in the login keychain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NOTES="${1:?Pass a Markdown file with the release notes}"; [[ -s "$NOTES" ]]; NOTES="${NOTES:A}"
@@ -20,11 +22,17 @@ mkdir -p "$OUT" "$WORK/root/.background"
 ditto build.noindex/Dist/Build/Products/Release/TelePrompter.app "$WORK/root/TelePrompter.app"
 strip -S -x "$WORK/root/TelePrompter.app/Contents/MacOS/TelePrompter"   # debug info contains local folder names
 # Sign from the inside out. The XPC services are only for sandboxed apps, which this isn't.
+CERT=D72BEE1A8A3DD51B2F69C3AF8118594282DECAB6
+KEYCHAIN="$HOME/Library/Keychains/teleprompter-signing.keychain-db"
+security unlock-keychain -p "$(security find-generic-password -a teleprompter-signing -w login.keychain-db)" "$KEYCHAIN"
+sign() { codesign --force --sign $CERT --keychain "$KEYCHAIN" --timestamp=none "$@"; }
 SPARKLE="$WORK/root/TelePrompter.app/Contents/Frameworks/Sparkle.framework"
 rm -rf "$SPARKLE/XPCServices" "$SPARKLE/Versions/B/XPCServices"
-codesign --force --sign - "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE"
-codesign --force --sign - "$WORK/root/TelePrompter.app"     # also drops the debugging entitlement
+sign "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE"
+sign "$WORK/root/TelePrompter.app"     # also drops the debugging entitlement
 codesign --verify --deep --strict "$WORK/root/TelePrompter.app"
+# What macOS checks before it applies the permissions people gave an earlier version
+codesign --verify -R="identifier \"com.local.TelePrompter\" and certificate leaf = H\"$CERT\"" "$WORK/root/TelePrompter.app"
 if grep -rqa "$HOME" "$WORK/root/TelePrompter.app"; then echo "Local paths found in the app, stopping."; exit 1; fi
 ln -s /Applications "$WORK/root/Applications"
 swift Scripts/dmg_background.swift "$WORK/root/.background/background.png"
