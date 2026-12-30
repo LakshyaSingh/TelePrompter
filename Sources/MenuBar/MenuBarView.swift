@@ -144,6 +144,8 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: Self.width)
+        // The popover's glass alone lets a dark window behind it swallow the text, so only a hint of it shows through
+        .background { Color(nsColor: .windowBackgroundColor).opacity(0.9).ignoresSafeArea() }
     }
 
     private var rows: [MenuBarItem] {
@@ -177,7 +179,7 @@ struct MenuBarView: View {
                 HStack(spacing: 5) {
                     Circle().fill(model.isPlaying ? Color.green : Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
                     Text(!model.hasScript ? "Ready" : model.isPlaying ? "Prompting" : "Paused")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .font(.system(size: 11)).foregroundStyle(Color.quiet)
                 }
             }
             Spacer()
@@ -190,7 +192,7 @@ struct MenuBarView: View {
         let scripts = Array(library.visibleScripts(hideDemo: store.prefs.hideDemo).prefix(4))
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Recent").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Recent").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.quiet)
                 Spacer()
                 Button("Show All") { AppActions.openSettings(page: .scripts) }
                     .buttonStyle(.plain)
@@ -199,7 +201,7 @@ struct MenuBarView: View {
             }
             if scripts.isEmpty {
                 Text("Nothing here yet.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .font(.system(size: 12)).foregroundStyle(Color.quiet)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Card(padding: 4) {
@@ -241,7 +243,7 @@ struct RecentScriptRow: View {
         HStack(spacing: 10) {
             Image(systemName: script.isDemo ? "sparkles" : "doc.text")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(script.isDemo ? Color.brand : Color.secondary)
+                .foregroundStyle(script.isDemo ? Color.brand : Color.quiet)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -252,7 +254,7 @@ struct RecentScriptRow: View {
                 }
                 Text(script.isDemo ? "\(script.wordCount) words" : "\(AppActions.relativeDate(script.modified)) · \(script.wordCount) words")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -321,7 +323,7 @@ struct QuickControlRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: item.symbol)
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.quiet)
                 .frame(width: 18)
             Text(item.title).font(.system(size: 12.5)).fixedSize()
             control.frame(maxWidth: .infinity, alignment: .trailing)
@@ -431,7 +433,7 @@ struct QuickToggleTile: View {
                         .background(Circle().fill(on ? Color.brand : Color.primary.opacity(0.09)))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(label).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        Text(on ? "On" : "Off").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        Text(on ? "On" : "Off").font(.system(size: 10.5)).foregroundStyle(Color.quiet)
                     }
                     Spacer(minLength: 0)
                 }
@@ -470,7 +472,7 @@ struct ValueMenu<Items: View>: View {
         Menu { items } label: {
             HStack(spacing: 5) {
                 Text(value).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Color.quiet)
             }
             .padding(.horizontal, 7).frame(height: 22)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.primary.opacity(hover ? 0.1 : 0)))
@@ -494,7 +496,7 @@ struct CompactSlider: View {
     var body: some View {
         HStack(spacing: 6) {
             Slider(value: $value, in: range).labelsHidden().tint(.brand)
-            Text(format(value)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+            Text(format(value)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Color.quiet)
                 .frame(width: 46, alignment: .trailing)
         }
         .frame(width: Self.width)

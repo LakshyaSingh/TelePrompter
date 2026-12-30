@@ -8,6 +8,9 @@ extension Color {
             ? NSColor(srgbRed: 0.05, green: 0.55, blue: 0.65, alpha: 1)
             : NSColor(srgbRed: 0.00, green: 0.50, blue: 0.60, alpha: 1)
     })
+
+    /// Small text in the menu: quieter than a label, but a step stronger than the system's secondary gray.
+    static let quiet = Color.primary.opacity(0.75)
 }
 
 /// The system switch in the app's teal. Teal marks what's on and the main action; menus and buttons stay neutral.

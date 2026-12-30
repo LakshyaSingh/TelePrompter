@@ -18,6 +18,7 @@ final class StatusController: NSObject {
         self.item = item
         popover.behavior = .transient
         popover.animates = true
+        popover.hasFullSizeContent = true       // the background reaches into the arrow
         let host = NSHostingController(rootView: MenuBarView())
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
